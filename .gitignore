@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+.env
+**/appsettings.Local.json
+node_modules/
+frontend/dist/
