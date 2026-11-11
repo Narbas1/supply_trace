@@ -1,0 +1,50 @@
+@baseUrl = http://localhost:5000
+@accessToken = PASTE_LOGIN_ACCESS_TOKEN
+@companyId = PASTE_COMPANY_ID
+
+### Register (use your own password of at least 12 characters)
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "CHANGE_THIS_PASSWORD",
+  "name": "Karolis"
+}
+
+### Login; copy accessToken into the variable above
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "CHANGE_THIS_PASSWORD"
+}
+
+### Profile and company memberships
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{accessToken}}
+
+### Create company; copy id into companyId above
+POST {{baseUrl}}/api/v1/companies
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "TechLT",
+  "email": "info@example.com"
+}
+
+### Create warehouse
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/warehouses
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Vilniaus sandėlis",
+  "address": "Vilnius"
+}
+
+### Revoke current JWT session
+POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}

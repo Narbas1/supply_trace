@@ -5,6 +5,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../database/neo4j/migrations/002_auth.cypher"
+             Link="migrations/002_auth.cypher"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Neo4j.Driver" Version="6.5.1" />
   </ItemGroup>

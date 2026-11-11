@@ -31,4 +31,11 @@ Migracija nekeičia verslo duomenų. Dėl `IF NOT EXISTS` ją galima kartoti.
 Jei esamuose duomenyse yra pasikartojančių ID, unikalumo apribojimo kūrimas
 nepavyks; tokius duomenis reikia peržiūrėti prieš kartojant migraciją.
 
-Automatinis migracijų paleidimas iš API dar neįgyvendintas.
+`001_initial.cypher` vykdoma rankiniu būdu.
+
+## 002_auth.cypher
+
+API paleidimo metu automatiškai pritaiko šią idempotentinę migraciją:
+`User.id`, `User.normalizedEmail` ir `AuthSession.id` unikalumo apribojimus.
+El. paštas normalizuojamas į didžiąsias raides aplikacijoje.
+Migracija nedubliuoja ir nekeičia esamų įmonių ar jų nuosavybės.

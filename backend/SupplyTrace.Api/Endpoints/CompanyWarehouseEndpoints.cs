@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.ComponentModel.DataAnnotations;
 using SupplyTrace.Api.Dtos;
 using SupplyTrace.Infrastructure.Neo4j;
@@ -8,28 +9,30 @@ public static class CompanyWarehouseEndpoints
 {
     public static void MapCompanyWarehouseEndpoints(this WebApplication app)
     {
-        // Temporary development routes. Replace with authenticated tenant context
-        // before exposing company data outside the local development environment.
-        var group = app.MapGroup("/api/v1/companies");
+        var group = app.MapGroup("/api/v1/companies").RequireAuthorization();
 
-        group.MapPost("", async (CreateCompanyRequest request, CompanyWarehouseStore store) =>
+        group.MapPost("", async (CreateCompanyRequest request, CompanyWarehouseStore store, ClaimsPrincipal user) =>
         {
             var errors = Validate(request);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            var company = (await store.CreateCompanyAsync(request.Name.Trim(), request.Email.Trim(),
+            var company = (await store.CreateCompanyAsync(user.FindFirstValue("sub")!, request.Name.Trim(), request.Email.Trim(),
                 request.RegistrationCode?.Trim(), request.Phone?.Trim(), request.Description?.Trim()))!;
             return Results.Created($"/api/v1/companies/{company["id"]}", company);
         });
 
-        group.MapGet("/{companyId:guid}", async (Guid companyId, CompanyWarehouseStore store) =>
+        group.MapGet("/{companyId:guid}", async (Guid companyId, CompanyWarehouseStore store, AuthStore auth, ClaimsPrincipal user) =>
         {
+            if (await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId) is null) return Results.NotFound();
             var company = await store.GetCompanyAsync(companyId);
             return company is null ? Results.NotFound() : Results.Ok(company);
         });
 
         group.MapPost("/{companyId:guid}/warehouses", async (
-            Guid companyId, CreateWarehouseRequest request, CompanyWarehouseStore store) =>
+            Guid companyId, CreateWarehouseRequest request, CompanyWarehouseStore store, AuthStore auth, ClaimsPrincipal user) =>
         {
+            var role = await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId);
+            if (role is null) return Results.NotFound();
+            if (role is not ("Owner" or "Admin")) return Results.Forbid();
             var errors = Validate(request);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             var warehouse = await store.CreateWarehouseAsync(companyId, request.Name.Trim(), request.Address.Trim());
@@ -38,8 +41,9 @@ public static class CompanyWarehouseEndpoints
         });
 
         group.MapGet("/{companyId:guid}/warehouses/{warehouseId:guid}", async (
-            Guid companyId, Guid warehouseId, CompanyWarehouseStore store) =>
+            Guid companyId, Guid warehouseId, CompanyWarehouseStore store, AuthStore auth, ClaimsPrincipal user) =>
         {
+            if (await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId) is null) return Results.NotFound();
             var warehouse = await store.GetWarehouseAsync(companyId, warehouseId);
             return warehouse is null ? Results.NotFound() : Results.Ok(warehouse);
         });

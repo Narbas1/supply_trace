@@ -1,0 +1,8 @@
+CREATE CONSTRAINT user_id IF NOT EXISTS
+FOR (u:User) REQUIRE u.id IS UNIQUE;
+
+CREATE CONSTRAINT user_email IF NOT EXISTS
+FOR (u:User) REQUIRE u.normalizedEmail IS UNIQUE;
+
+CREATE CONSTRAINT auth_session_id IF NOT EXISTS
+FOR (s:AuthSession) REQUIRE s.id IS UNIQUE;

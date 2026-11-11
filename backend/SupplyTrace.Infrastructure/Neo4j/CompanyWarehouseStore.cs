@@ -6,14 +6,16 @@ namespace SupplyTrace.Infrastructure.Neo4j;
 public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions> options)
 {
     public Task<Dictionary<string, object>?> CreateCompanyAsync(
-        string name, string email, string? registrationCode, string? phone, string? description)
+        string userId, string name, string email, string? registrationCode, string? phone, string? description)
     {
         return QueryAsync("""
+            MATCH (u:User {id: $userId})
             CREATE (c:Company {id: $id, name: $name, email: $email,
                 registrationCode: $registrationCode, phone: $phone, description: $description,
                 createdAt: datetime($now), updatedAt: datetime($now)})
+            CREATE (u)-[:MEMBER_OF {role: 'Owner', active: true}]->(c)
             RETURN c {.*, createdAt: toString(c.createdAt), updatedAt: toString(c.updatedAt)} AS item
-            """, new { id = Guid.NewGuid().ToString(), name, email, registrationCode, phone,
+            """, new { userId, id = Guid.NewGuid().ToString(), name, email, registrationCode, phone,
                 description, now = DateTimeOffset.UtcNow.ToString("O") }, true);
     }
 
