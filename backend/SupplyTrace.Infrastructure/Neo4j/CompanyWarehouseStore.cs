@@ -41,6 +41,59 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
         RETURN w {.*, createdAt: toString(w.createdAt), updatedAt: toString(w.updatedAt)} AS item
         """, new { companyId = companyId.ToString(), warehouseId = warehouseId.ToString() }, false);
 
+    public Task<Dictionary<string, object>?> ListCompaniesAsync(string userId, int page, int pageSize)
+        => QueryAsync("""
+        MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(c:Company)
+        WITH DISTINCT c, m.role AS role ORDER BY c.name, c.id
+        WITH collect(c { .id, .name, .email, role:role }) AS companies
+        RETURN {items:companies[$skip..$end], totalCount:size(companies),
+            page:$page, pageSize:$pageSize} AS item
+        """, new { userId, page, pageSize, skip = (page - 1) * pageSize, end = page * pageSize }, false);
+
+    public Task<Dictionary<string, object>?> ListWarehousesAsync(
+        Guid companyId, int page, int pageSize, string? search, string? status)
+        => QueryAsync("""
+        MATCH (:Company {id:$companyId})-[:HAS_WAREHOUSE]->(w:Warehouse {companyId:$companyId})
+        WHERE ($search IS NULL OR toLower(w.name) CONTAINS toLower($search)
+            OR toLower(w.address) CONTAINS toLower($search))
+          AND ($status IS NULL OR w.status = $status)
+        WITH DISTINCT w ORDER BY w.name, w.id
+        WITH collect(w {.*, createdAt:toString(w.createdAt), updatedAt:toString(w.updatedAt)}) AS warehouses
+        RETURN {items:warehouses[$skip..$end], totalCount:size(warehouses),
+            page:$page, pageSize:$pageSize} AS item
+        """, new { companyId = companyId.ToString(), page, pageSize, search, status,
+            skip = (page - 1) * pageSize, end = page * pageSize }, false);
+
+    public Task<Dictionary<string, object>?> UpdateCompanyAsync(string userId, Guid companyId,
+        string name, string email, string? registrationCode, string? phone, string? description)
+        => QueryAsync("""
+        MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(c:Company {id:$companyId})
+        WHERE m.role IN ['Owner', 'Admin']
+        SET c.name=$name, c.email=$email, c.registrationCode=$registrationCode,
+            c.phone=$phone, c.description=$description, c.updatedAt=datetime()
+        RETURN c {.*, createdAt:toString(c.createdAt), updatedAt:toString(c.updatedAt)} AS item
+        """, new { userId, companyId = companyId.ToString(), name, email, registrationCode, phone, description }, true);
+
+    public Task<Dictionary<string, object>?> UpdateWarehouseAsync(string userId, Guid companyId,
+        Guid warehouseId, string name, string address)
+        => QueryAsync("""
+        MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(:Company {id:$companyId})
+            -[:HAS_WAREHOUSE]->(w:Warehouse {id:$warehouseId, companyId:$companyId})
+        WHERE m.role IN ['Owner', 'Admin']
+        SET w.name=$name, w.address=$address, w.updatedAt=datetime()
+        RETURN w {.*, createdAt:toString(w.createdAt), updatedAt:toString(w.updatedAt)} AS item
+        """, new { userId, companyId = companyId.ToString(), warehouseId = warehouseId.ToString(), name, address }, true);
+
+    public Task<Dictionary<string, object>?> ArchiveWarehouseAsync(string userId, Guid companyId, Guid warehouseId)
+        => QueryAsync("""
+        MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(:Company {id:$companyId})
+            -[:HAS_WAREHOUSE]->(w:Warehouse {id:$warehouseId, companyId:$companyId})
+        WHERE m.role IN ['Owner', 'Admin']
+        SET w.updatedAt = CASE WHEN w.status = 'Archived' THEN w.updatedAt ELSE datetime() END,
+            w.status='Archived'
+        RETURN w { .id } AS item
+        """, new { userId, companyId = companyId.ToString(), warehouseId = warehouseId.ToString() }, true);
+
     private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write)
     {
         await using var session = driver.AsyncSession(config => config
@@ -49,6 +102,8 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
 
         async Task<Dictionary<string, object>?> Execute(IAsyncQueryRunner transaction)
         {
+            if (write && parameters.GetType().GetProperty("companyId")?.GetValue(parameters) is string cid)
+                await OperationsDb.LockCompanyAsync(transaction, cid);
             var cursor = await transaction.RunAsync(query, parameters);
             var records = await cursor.ToListAsync();
             return records.Count == 0 ? null : records[0]["item"].As<Dictionary<string, object>>();

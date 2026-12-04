@@ -39,3 +39,36 @@ API paleidimo metu automatiškai pritaiko šią idempotentinę migraciją:
 `User.id`, `User.normalizedEmail` ir `AuthSession.id` unikalumo apribojimus.
 El. paštas normalizuojamas į didžiąsias raides aplikacijoje.
 Migracija nedubliuoja ir nekeičia esamų įmonių ar jų nuosavybės.
+
+## 003_catalogs.cypher
+
+Automatiškai pritaikoma API paleidimo metu. Sukuria `Product.id`,
+`Product.tenantKey`, `ExternalPartner.id` unikalumo apribojimus, produktų
+`(companyId, status)` ir partnerių `(companyId, partnerType)` indeksus.
+`tenantKey` sudaro įmonės UUID, `:` ir normalizuotas SKU. Archyvavimas SKU
+neatlaisvina; tas pats SKU leidžiamas skirtingose įmonėse.
+
+## 004_inventory.cypher
+
+Automatiškai pritaikoma paleidžiant API. Sukuria `GoodsReceipt`,
+`GoodsReceiptLine`, `Batch`, `StockBalance`, `StockMovement`, `AuditEntry`,
+`OutboxEvent` identifikatorių / verslo raktų apribojimus ir sąrašų indeksus.
+Partijos raktas yra `companyId:normalizedBatchCode`, likučio raktas –
+`companyId:warehouseId:batchId`. Kiekiai saugomi sveikais mikrovienetais.
+
+Ryšiai: `Company → HAS_GOODS_RECEIPT → GoodsReceipt → HAS_LINE → GoodsReceiptLine`,
+`GoodsReceipt → RECEIVED_AT → Warehouse`, `GoodsReceipt → SUPPLIED_BY → ExternalPartner`,
+`GoodsReceiptLine → FOR_PRODUCT → Product`, `GoodsReceiptLine → RECEIVED_BATCH → Batch`,
+`Company → HAS_BATCH → Batch → OF_PRODUCT → Product`,
+`Warehouse → HAS_BALANCE → StockBalance → FOR_BATCH → Batch`,
+`GoodsReceipt → CREATED_MOVEMENT → StockMovement → FOR_BATCH → Batch`.
+
+## 005_workflows.cypher
+
+Automatiškai pritaikoma API paleidimo metu. Prideda `BomVersion` ID ir versijos
+verslo rakto unikalumą, `ProductionOrder`, `Shipment`, `ShipmentLine`,
+`QualityIncident` ID apribojimus ir sąrašų indeksus. `BomLine` saugo nekintamus
+komponentų kiekius bei vienetus. Gamybos kilmę sudaro `CONSUMED`, `PRODUCED` ir
+`DERIVED_FROM` ryšiai. Siuntų eilutės siejamos su konkrečiomis partijomis per
+`FOR_BATCH`, incidentai – per `AFFECTS`. Bendra `Company.graphVersion` keičiama
+operacinių transakcijų metu ir naudojama Redis raktų versijavimui.

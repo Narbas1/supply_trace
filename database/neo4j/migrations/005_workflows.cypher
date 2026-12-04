@@ -1,0 +1,10 @@
+CREATE CONSTRAINT bom_version_id IF NOT EXISTS FOR (n:BomVersion) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT bom_version_key IF NOT EXISTS FOR (n:BomVersion) REQUIRE n.tenantKey IS UNIQUE;
+CREATE CONSTRAINT production_order_id IF NOT EXISTS FOR (n:ProductionOrder) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT shipment_id IF NOT EXISTS FOR (n:Shipment) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT shipment_line_id IF NOT EXISTS FOR (n:ShipmentLine) REQUIRE n.id IS UNIQUE;
+CREATE CONSTRAINT quality_incident_id IF NOT EXISTS FOR (n:QualityIncident) REQUIRE n.id IS UNIQUE;
+CREATE INDEX bom_company_product IF NOT EXISTS FOR (n:BomVersion) ON (n.companyId, n.productId);
+CREATE INDEX production_company_status IF NOT EXISTS FOR (n:ProductionOrder) ON (n.companyId, n.status);
+CREATE INDEX shipment_company_status IF NOT EXISTS FOR (n:Shipment) ON (n.companyId, n.status);
+CREATE INDEX incident_company_batch IF NOT EXISTS FOR (n:QualityIncident) ON (n.companyId, n.batchId);

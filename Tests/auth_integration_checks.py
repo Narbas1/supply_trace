@@ -17,12 +17,12 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'http://localhost:5099'
 
-def call(path, body=None, token=None):
+def call(path, body=None, token=None, method=None):
     headers = {'Content-Type': 'application/json'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
     request = urllib.request.Request(BASE + path,
-        data=None if body is None else json.dumps(body).encode(), headers=headers)
+        data=None if body is None else json.dumps(body).encode(), headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             raw = response.read()
@@ -98,6 +98,46 @@ def main():
             assert call(company_path+'/warehouses/'+warehouse['id'], token=token2)[0] == 404
             assert call(company_path+'/warehouses', {'name':'Forbidden','address':'Synthetic'}, token2)[0] == 404
             print('PASS: owner membership and isolation between two users')
+            warehouse_path = company_path+'/warehouses/'+warehouse['id']
+            assert call('/api/v1/companies/mine')[0] == 401
+            status, mine = call('/api/v1/companies/mine?page=1&pageSize=1', token=token)
+            assert status == 200 and mine['totalCount'] == 1 and mine['items'][0]['id'] == company['id']
+            assert call('/api/v1/companies/mine', token=token2)[1]['items'] == []
+            assert call('/api/v1/companies/mine?page=0', token=token)[0] == 400
+            assert call(company_path+'/warehouses?pageSize=101', token=token)[0] == 400
+            assert call(company_path+'/warehouses?status=Invalid', token=token)[0] == 400
+            status, listed = call(company_path+'/warehouses?search=Auth&status=Active', token=token)
+            assert status == 200 and listed['totalCount'] == 1 and listed['items'][0]['id'] == warehouse['id']
+            assert call(company_path+'/warehouses?page=2&pageSize=1', token=token)[1]['items'] == []
+            assert call(company_path+'/warehouses?search=not-present', token=token)[1]['totalCount'] == 0
+            updated_company = {'name':'Renamed company', 'email':email, 'phone':'123'}
+            assert call(company_path, updated_company, token2, 'PUT')[0] == 404
+            assert call(company_path, updated_company, token, 'PUT')[0] == 200
+            assert call(company_path, token=token)[1]['name'] == 'Renamed company'
+            updated_warehouse = {'name':'Renamed warehouse', 'address':'Updated address'}
+            assert call(warehouse_path, updated_warehouse, token2, 'PUT')[0] == 404
+            assert call(warehouse_path, {'name':' ', 'address':'X'}, token, 'PUT')[0] == 400
+            assert call(warehouse_path, updated_warehouse, token, 'PUT')[0] == 200
+            read = call(warehouse_path, token=token)[1]
+            assert read['name'] == 'Renamed warehouse' and read['companyId'] == company['id']
+            assert call(company_path+'/warehouses', token=token2)[0] == 404
+            assert call(warehouse_path, token=token2, method='DELETE')[0] == 404
+            assert call(warehouse_path, token=token, method='DELETE')[0] == 204
+            read = call(warehouse_path, token=token)[1]
+            assert read['status'] == 'Archived'
+            assert call(warehouse_path, token=token, method='DELETE')[0] == 204
+            assert call(warehouse_path, token=token)[1]['updatedAt'] == read['updatedAt']
+            assert call(company_path+'/warehouses?status=Active', token=token)[1]['totalCount'] == 0
+            assert call(company_path+'/warehouses?status=Archived', token=token)[1]['totalCount'] == 1
+            assert call(company_path+'/warehouses/'+str(uuid.uuid4()), token=token, method='DELETE')[0] == 404
+            print('PASS: paginated lists, filters, updates, archive and tenant isolation')
+            from catalog_checks import check_catalogs
+            check_catalogs(call, company_path, token, token2)
+            from inventory_checks import check_inventory
+            check_inventory(call, company_path, token, token2)
+            from workflow_checks import check_workflows
+            check_workflows(call, company_path, token, token2)
+
             assert call('/api/v1/auth/logout', {}, token)[0] == 204
             assert call('/api/v1/auth/me', token=token)[0] == 401
             assert call('/api/v1/auth/me', token=token2)[0] == 200

@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:5000
 @accessToken = PASTE_LOGIN_ACCESS_TOKEN
 @companyId = PASTE_COMPANY_ID
+@warehouseId = PASTE_WAREHOUSE_ID
 
 ### Register (use your own password of at least 12 characters)
 POST {{baseUrl}}/api/v1/auth/register
@@ -47,4 +48,211 @@ Content-Type: application/json
 
 ### Revoke current JWT session
 POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+
+### My companies
+GET {{baseUrl}}/api/v1/companies/mine?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### Active warehouses, filtered by name or address
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/warehouses?page=1&pageSize=20&status=Active&search=Vilnius
+Authorization: Bearer {{accessToken}}
+
+### Replace company profile (omitted optional fields are cleared)
+PUT {{baseUrl}}/api/v1/companies/{{companyId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "TechLT",
+  "email": "info@example.com",
+  "description": "Kompiuterių surinkimas"
+}
+
+### Update warehouse name and address
+PUT {{baseUrl}}/api/v1/companies/{{companyId}}/warehouses/{{warehouseId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Vilniaus sandėlis",
+  "address": "Vilnius, Lietuva"
+}
+
+### Archive warehouse, preserving its node and relationships
+DELETE {{baseUrl}}/api/v1/companies/{{companyId}}/warehouses/{{warehouseId}}
+Authorization: Bearer {{accessToken}}
+
+### Create component; SKU must be unique within the company
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/products
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "sku": "CPU-100",
+  "name": "Procesorius",
+  "productType": "Component",
+  "unit": "pcs",
+  "category": "Elektronika"
+}
+
+### Product list
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/products?page=1&pageSize=20&status=Active&productType=Component
+Authorization: Bearer {{accessToken}}
+
+### Create private supplier
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/external-partners
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "ChipFactory",
+  "partnerType": "Supplier",
+  "email": "supplier@example.com"
+}
+
+### Suppliers and customers
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/external-partners?page=1&pageSize=20&partnerType=Supplier
+Authorization: Bearer {{accessToken}}
+
+### Receipt module: copy IDs from previously created entities
+@productId = PASTE_PRODUCT_ID
+@supplierId = PASTE_SUPPLIER_ID
+@receiptId = PASTE_RECEIPT_ID
+@batchId = PASTE_BATCH_ID
+
+### Create draft receipt (does not change stock)
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/goods-receipts
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "warehouseId": "{{warehouseId}}",
+  "supplierId": "{{supplierId}}",
+  "receivedAt": "2026-12-01T10:00:00Z",
+  "notes": "Procesorių priėmimas",
+  "lines": [
+    {
+      "productId": "{{productId}}",
+      "batchCode": "CPU-100",
+      "sourceBatchCode": "SUPPLIER-CPU-2026-100",
+      "quantity": 500
+    }
+  ]
+}
+
+### Confirm once; safe to repeat without duplicating inventory
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/goods-receipts/{{receiptId}}/confirm
+Authorization: Bearer {{accessToken}}
+
+### Receipt with line quantities and generated batch IDs
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/goods-receipts/{{receiptId}}
+Authorization: Bearer {{accessToken}}
+
+### Receipt list
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/goods-receipts?status=Confirmed&page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### Batches
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/batches?search=CPU
+Authorization: Bearer {{accessToken}}
+
+### Batch details and warehouse balances
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/batches/{{batchId}}
+Authorization: Bearer {{accessToken}}
+
+### Warehouse inventory
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/inventory/balances?warehouseId={{warehouseId}}
+Authorization: Bearer {{accessToken}}
+
+### Movement ledger
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/inventory/movements?productId={{productId}}
+Authorization: Bearer {{accessToken}}
+
+### Workflow IDs (copy from creation responses)
+@finishedProductId = PASTE_FINISHED_PRODUCT_ID
+@bomVersionId = PASTE_BOM_VERSION_ID
+@orderId = PASTE_PRODUCTION_ORDER_ID
+@outputBatchId = PASTE_OUTPUT_BATCH_ID
+@recipientId = PASTE_CUSTOMER_ID
+@shipmentId = PASTE_SHIPMENT_ID
+
+### Create immutable BOM version: one component per one output unit
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/products/{{finishedProductId}}/bom-versions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "components": [
+    {"productId": "{{productId}}", "quantity": 1}
+  ]
+}
+
+### Create production order for 100 output units
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/production-orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "productId": "{{finishedProductId}}",
+  "bomVersionId": "{{bomVersionId}}",
+  "quantity": 100
+}
+
+### Complete production with exact BOM inputs (include every component if your BOM has more)
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/production-orders/{{orderId}}/complete
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "destinationWarehouseId": "{{warehouseId}}",
+  "outputBatchCode": "PC-200",
+  "consumptions": [
+    {"batchId": "{{batchId}}", "warehouseId": "{{warehouseId}}", "quantity": 100}
+  ]
+}
+
+### Create shipment of 40 units from the produced batch
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/shipments
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "warehouseId": "{{warehouseId}}",
+  "recipientId": "{{recipientId}}",
+  "lines": [{"batchId": "{{outputBatchId}}", "quantity": 40}]
+}
+
+### Dispatch: atomically deduct stock
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/shipments/{{shipmentId}}/dispatch
+Authorization: Bearer {{accessToken}}
+
+### Record delivery
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/shipments/{{shipmentId}}/deliver
+Authorization: Bearer {{accessToken}}
+
+### Register defect in original component batch
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/quality-incidents
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "batchId": "{{batchId}}",
+  "reason": "CPU partijos defektas"
+}
+
+### Downstream impact: repeat to see X-Cache HIT
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/batches/{{batchId}}/impact?maxDepth=10&maxNodes=300
+Authorization: Bearer {{accessToken}}
+
+### Origins of produced batch
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/batches/{{outputBatchId}}/upstream
+Authorization: Bearer {{accessToken}}
+
+### Recompute impact in Neo4j and block available stock (never uses cached results)
+POST {{baseUrl}}/api/v1/companies/{{companyId}}/batches/{{batchId}}/block-impact
+Authorization: Bearer {{accessToken}}
+
+### Cached dashboard
+GET {{baseUrl}}/api/v1/companies/{{companyId}}/dashboard
 Authorization: Bearer {{accessToken}}
