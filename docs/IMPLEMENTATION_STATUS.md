@@ -9,7 +9,7 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Dabartinio API build, `dotnet build backend/SupplyTrace.Api --no-restore --nologo` | Šio audito metu sėkmingas: 0 warnings, 0 errors. DB veikimo nepatvirtina. |
 | Ankstesni bazinių modulių integraciniai paleidimai | Buvo patikrinti JWT, katalogai, priėmimas, gamyba, siuntos, trace, pakartojimai, likučių konkurencija ir Redis scenarijai. Tai ankstesnės būsenos įrodymai, ne naujausios versijos regresijos rezultatas. |
 | API konteinerio patikrinimas | Pilna HTTP suite ir pakartojamas demo seed prieš tikrą Dockerized API – PASS. |
-| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py`, run `20261206T154433Z-2a0bbc31` PASS: fresh Compose API ir host API, visa suite, seed pakartojimas, realūs Redis / ClickHouse gedimai, worker crash / konkurencija / dead-letter ir migracijų checksum. Versijos, laikas ir logų vieta – TEST_PLAN. |
+| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py`, run `20261206T175506Z-0dc14060` PASS: fresh Compose API ir host API, visa suite, seed pakartojimas, realūs Redis / ClickHouse gedimai, worker crash / konkurencija / dead-letter ir migracijų checksum. Versijos, laikas ir logų vieta – TEST_PLAN. |
 | Demo ir CI | `python scripts/demo.py` paleistas ir pakartotas be duomenų dubliavimo. GitHub Actions workflow pridėtas; GitHub vykdymas įvyks po push / PR ir šiame audite nevykdytas. |
 | Ankstesnė klaida | Pradinis paleidimas aptiko lokalės veikiamą decimal Range validaciją; pataisyta invariantinė limitų / reikšmių interpretacija, pakartota suite PASS. |
 

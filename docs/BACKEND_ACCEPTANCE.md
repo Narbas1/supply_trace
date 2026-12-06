@@ -21,7 +21,7 @@ Pilna komanda iš repo šaknies:
 python scripts/test_backend.py
 ```
 
-Paskutinis pilnas run: `20261206T154433Z-2a0bbc31`, **PASS**, build **0 warnings / 0 errors**, be SKIP. Komanda patikrino fresh Compose API, host API, seed pakartojimą ir realius gedimų scenarijus. Įrodymai – `backend/SupplyTrace.Api/obj/integration/<run-id>/` ir [TEST_PLAN](TEST_PLAN.md).
+Paskutinis pilnas run: `20261206T175506Z-0dc14060`, **PASS**, build **0 warnings / 0 errors**, be SKIP. Komanda patikrino fresh Compose API, host API, seed pakartojimą ir realius gedimų scenarijus. Įrodymai – `backend/SupplyTrace.Api/obj/integration/<run-id>/` ir [TEST_PLAN](TEST_PLAN.md).
 
 Demonstracija:
 

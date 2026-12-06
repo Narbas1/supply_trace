@@ -4,6 +4,14 @@
 
 **4–7 žingsnių galutinis patikrinimas:** `python scripts/test_backend.py`, run `20261206T151032Z-46c3b710`, 2026-12-06 17:10:32–17:11:55 Europe/Vilnius (15:10:32–15:11:55 UTC). Rezultatas **PASS**, build **0 warnings / 0 errors**, suite be SKIP. Bazinis commit `2451db7cd480faa288a2b7711576d77a9d9b33af` su šio darbo necommitintais pakeitimais; .NET SDK 10.0.401, Python 3.13.2, Neo4j 5.26.0-community, Redis 7.4.2-alpine, ClickHouse 25.8.4.13. Naudotos naujos atskiros DB volumes; konteineriai po testo sustabdyti. `backend/SupplyTrace.Api/obj/integration/20261206T151032Z-46c3b710/` saugo result.json ir build / compose / integration / API logus. Išplėsti scenarijai ir ankstesnė suite praėjo kartu, įskaitant 400 malformed ir 415 Content-Type patikras.
 
+## Naujausias šios repo versijos patvirtinimas
+
+2026-12-06 **19:55:06–19:58:13 Europe/Vilnius** (17:55:06–17:58:13 UTC), run `20261206T175506Z-0dc14060`: `python3 scripts/test_backend.py` (numatytas `--mode all`) **PASS**, be SKIP. Tikrintas švarus commit `775e95cb4b2d13950e4de49f2bd127a12e6e2bd1`; vykdymo pradžioje working tree tuščias. Host .NET SDK 10.0.302, Python 3.13.5; API ir testų harness build abu **0 warnings / 0 errors**.
+
+Pilna HTTP suite praėjo atskirai prieš konteinerio ir host API; patikrinti seed bei jo pakartojimas, realūs Redis / ClickHouse sustabdymai ir atkūrimas, worker crash po INSERT, lease expiry, du worker, FINAL dedup, DeadLetter / replay ir migracijų checksum. Naujos izoliuotos DB naudojo Neo4j 5.26.0-community, Redis 7.4.2-alpine ir ClickHouse 25.8.4.13. Testų konteineriai po paleidimo pašalinti, jų volumes išsaugoti; Desktop ir demo duomenys neliesti.
+
+Įrodymai lokaliai: `backend/SupplyTrace.Api/obj/integration/20261206T175506Z-0dc14060/` (`result.json`, build / container / host / seed / reliability logai). Šis katalogas Git ignoruojamas; `compose.env` ir paskyrų failų nepublikuoti. 252 mazgų grafo vienas matavimas: MISS **291.38 ms**, HIT **76.52 ms**; tai šios aplinkos imtis, ne našumo garantija. GitHub-hosted CI šio patvirtinimo metu nepaleistas.
+
 ## Automatinė izoliuota aplinka
 
 **7–9 žingsnių galutinis patikrinimas:** run `20261206T154433Z-2a0bbc31`, 2026-12-06 **17:44:33–17:47:48 Europe/Vilnius** (15:44:33–15:47:48 UTC). `python scripts/test_backend.py` **PASS**, build **0 warnings / 0 errors**, be SKIP. Bazinis commit `bfce2d33329dc82b44736436962303e3b8e228c2` ir šio darbo pakeitimai. Host .NET SDK 10.0.401, Python 3.13.2; Docker SDK 10.0.302 / runtime 10.0.8; DB versijos kaip aukščiau. Pilna suite praėjo atskirai prieš konteinerio ir host API, taip pat tikras seed ir jo pakartojimas bei gedimų suite. Įrodymai: `backend/SupplyTrace.Api/obj/integration/20261206T154433Z-2a0bbc31/`.
