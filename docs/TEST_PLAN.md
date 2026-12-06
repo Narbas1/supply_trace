@@ -2,6 +2,8 @@
 
 **2026-12-06 backend patikrinimas:** pilna dabartinė suite ir build sėkmingi (0 warnings, 0 errors). Fresh Compose DB + host API scenarijus, tikslūs visų raportų skaičiai, recall istorija ir legacy migracija – PASS. Pradinis paleidimas aptiko kultūrai jautrų decimal Range atributą; jis pataisytas į invariantinį. Ankstesnio nutraukto bandymo neapibrėžta būsena pakeista nauju patvirtintu rezultatu. Tai nėra visų galimų gedimų scenarijų aprėptis.
 
+**4–7 žingsnių galutinis patikrinimas:** `python scripts/test_backend.py`, run `20261206T151032Z-46c3b710`, 2026-12-06 17:10:32–17:11:55 Europe/Vilnius (15:10:32–15:11:55 UTC). Rezultatas **PASS**, build **0 warnings / 0 errors**, suite be SKIP. Bazinis commit `2451db7cd480faa288a2b7711576d77a9d9b33af` su šio darbo necommitintais pakeitimais; .NET SDK 10.0.401, Python 3.13.2, Neo4j 5.26.0-community, Redis 7.4.2-alpine, ClickHouse 25.8.4.13. Naudotos naujos atskiros DB volumes; konteineriai po testo sustabdyti. `backend/SupplyTrace.Api/obj/integration/20261206T151032Z-46c3b710/` saugo result.json ir build / compose / integration / API logus. Išplėsti scenarijai ir ankstesnė suite praėjo kartu, įskaitant 400 malformed ir 415 Content-Type patikras.
+
 ## Automatinė izoliuota aplinka
 
 ```bash
@@ -36,6 +38,11 @@ Entry point pats paleidžia ir sustabdo API **5099** prievadu su laikinu JWT rak
 | `completion_checks.py` | Kvietimai, narystės, pervežimai, partnerių link, recalls, pranešimai; pasirinktinai analitika |
 | `analytics_recall_checks.py` | Tikslūs visų 7 raportų ir dashboard skaičiai, produktas+tiekėjas toje pačioje eilutėje, kg/pcs, cache HIT panaudojimas, recall snapshot / istorija / no-op / uždarymas / saugus release |
 | `upgrade_checks.py` | Tik izoliuotame runner: senas receipt masyvas, UTC intervalo ribos, legacy recall baseline ir pakartotinas 007 vykdymas |
+| `extended_checks.py` | 4–7 žingsnių entry point: trečias naudotojas ir toliau nurodyti scenarijai |
+| `partnership_sharing_checks.py` | Vėlyvi A → B → C perspėjimai, nesusijusi D, įmonių ciklas, dedup, revoke / generation / naujas link, svetimos receipt rezervavimo draudimas, visų migracijų replay |
+| `security_transaction_checks.py` | 7 ne Owner rolės, kelių rolių sąjunga, kritiniai perėjimai, owner apsauga, expired / rotated invitations, pašalinta narystė, 400/401/403/404/409/415/422, konkurencija ir CRUD auditas |
+| `csv_contract_checks.py` | Visi 8 CSV formatai, tuščias rezultatas, Unicode / kabutės / kableliai / CRLF / formulės, autorizacija, tikslūs 10000 / 10001 ribos atvejai |
+| `extended_support.py` | Sintetinės HTTP fixtures ir tik izoliuoto runner leidžiamos Neo4j / ClickHouse patikros |
 
 Helperių failai nėra savarankiški testų entry point. `TEST_EXPECT_CLICKHOUSE=1` įjungia completion analitikos patikrą (laukiama iki maždaug 60 s). Be jo ClickHouse rezultatų patikrinimas praleidžiamas. `TEST_EXPECT_REDIS=1` reikalauja veikiančio cache; `TEST_EXPECT_BYPASS=1` skirtas scenarijui be jo. `TEST_CACHE_TTL_SECONDS` naudoti kartu su atitinkamu `Redis__TtlSeconds`, kad būtų tikrinamas tikras TTL. Šių prieštaringų režimų neįjungti vienu metu.
 
@@ -43,20 +50,17 @@ Helperių failai nėra savarankiški testų entry point. `TEST_EXPECT_CLICKHOUSE
 
 Repo dar yra `swagger_contract_checks.py`, `redis_cache_checks.py`, `auth_access_checks.py`, `inventory_consistency_checks.py`, `production_consistency_checks.py`, `shipment_consistency_checks.py`, `traceability_graph_checks.py`. Prieš naudojimą žiūrėti konkretaus skripto `--help` ir failo pradžios instrukciją; reikalingi parametrai skiriasi.
 
-Jie naudoja standartinę Python biblioteką, dauguma tik skaito esamą API. `SUPPLYTRACE_TOKEN` leidžia perduoti JWT aplinka. Dalies patikrinimų imtis maža; trūkstant duomenų pateikiamas SKIP. Tuščios sistemos sėkminga diagnostika nėra pilno verslo scenarijaus įrodymas. Swagger skriptas tikrina pradinį workflow operacijų poaibį, ne visus naujus completion endpointus.
+Jie naudoja standartinę Python biblioteką, dauguma tik skaito esamą API. `SUPPLYTRACE_TOKEN` leidžia perduoti JWT aplinka. Dalies diagnostinių patikrinimų imtis maža; trūkstant duomenų pateikiamas SKIP. Tuščios sistemos diagnostika nėra pilno scenarijaus įrodymas. Swagger skriptas papildomai tikrina visų `/api/v1` operacijų sėkmės / klaidų schemas, kiekių tipą ir CSV kontraktą. Išplėsti rašantys testai vykdomi per izoliuotą runner; paprastas suite paleidimas be `TEST_ISOLATED_DATABASE=1` juos praleidžia.
 
 ## Trūkstama aprėptis
 
 - Pilnas API konteinerio HTTP scenarijus. Fresh Compose DB + host API regresija jau praėjo.
-- A → B → C kokybės perspėjimas, ciklai, dedup, vėlyvas link, revoke/reapprove sutikimas, duomenų laukų nutekėjimo patikra.
 - ClickHouse outage/recovery, dubliuotas įvykis, worker crash tarp INSERT ir Delivered, du worker, netinkamas payload.
-- CSV tuščias / didelis / pavojingų simbolių atvejis. Raportų tikslūs skaičiai ir filtrai jau tikrinami.
-- Pilnas naujų modulių permission matrix, pašalinta narystė, pasibaigęs / pakartotas kvietimas.
-- Pervežimų konkurencija, cache invalidacija po kiekvienos svarbios operacijos, didesnio grafo apkrova. Gamybos / dispatch konkurencija, trace ribos ir bazinė invalidacija praėjo.
+- Cache invalidacija po kiekvienos svarbios operacijos ir didesnio grafo apkrova. Gamybos / dispatch / transfer konkurencija, trace ribos ir bazinė invalidacija praėjo.
 - Nėra xUnit projekto, CI pipeline ir nuolatinio testų rezultatų archyvo.
 
 ## Rezultato registravimas
 
 Kiekvienam rimtam paleidimui užrašyti commit, datą, runtime / DB versijas, komandą, DB izoliavimo būdą, PASS/FAIL/SKIP ir logą be paslapčių. Nesėkmingą assertion atskirti nuo nepasiekiamos DB ir nutraukto paleidimo. Backend užbaigimo kriterijai – [BACKLOG](BACKLOG.md).
 
-Dokumentavimo patikros: vietinės Markdown nuorodos patikrintos (trūkstamų taikinių nėra), visos 53 FR eilutės įtrauktos, Python testų failai sintaksiškai kompiliuojasi (nevykdyti), `git diff --check` be klaidų.
+Dokumentavimo patikros: visos 53 FR eilutės išlaikytos, testų sintaksė ir `git diff --check` tikrinami kartu su realia integracija. README / BACKLOG skiria atliktus 1–7 žingsnius nuo likusių atsparumo ir atkuriamumo darbų.

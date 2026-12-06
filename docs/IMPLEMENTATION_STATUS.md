@@ -9,7 +9,7 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Dabartinio API build, `dotnet build backend/SupplyTrace.Api --no-restore --nologo` | Šio audito metu sėkmingas: 0 warnings, 0 errors. DB veikimo nepatvirtina. |
 | Ankstesni bazinių modulių integraciniai paleidimai | Buvo patikrinti JWT, katalogai, priėmimas, gamyba, siuntos, trace, pakartojimai, likučių konkurencija ir Redis scenarijai. Tai ankstesnės būsenos įrodymai, ne naujausios versijos regresijos rezultatas. |
 | Ankstesnis Compose paruošimas | Image build ir DB paslaugų healthchecks buvo sėkmingi; API konteineris startavo. Pilnas HTTP scenarijus nepatvirtintas. |
-| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py` PASS: fresh Compose DB, host API, visa suite su Redis/ClickHouse, tikslūs raportų skaičiai, recall ir legacy scenarijai. Versijos, laikas ir logų vieta – TEST_PLAN. |
+| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py` PASS: fresh Compose DB, host API, visa suite su Redis/ClickHouse, analitika / recall / legacy ir išplėsti partnerių / API / CSV / saugumo scenarijai. Versijos, laikas ir logų vieta – TEST_PLAN. |
 | Ankstesnė klaida | Pradinis paleidimas aptiko lokalės veikiamą decimal Range validaciją; pataisyta invariantinė limitų / reikšmių interpretacija, pakartota suite PASS. |
 
 ## Modulių apžvalga
@@ -17,14 +17,14 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Modulis | Kas jau yra | Kas lieka |
 | --- | --- | --- |
 | Autentifikacija | Registracija, password hash, JWT, sesijos tikrinimas, logout, auth rate limit; suite PASS | Refresh/reset/email patvirtinimas nėra įgyvendinti ir nėra bazinės užduoties sąlyga |
-| Įmonės ir katalogai | Įmonė su Owner, narystės, sandėliai, produktai, išoriniai partneriai, archyvavimas | CRUD audito aprėptis; naujo partnerių redagavimo regresija |
-| Narystės | Kvietimų token hash, priėmimas, rolės keitimas, pašalinimas; suite PASS | Tik viena rolė narystei; pilna permission matrix ir kvietimų ribiniai atvejai; kvietimų el. laiškų siuntimo nėra |
-| Atsargos | Priėmimas, partijos, likučiai, judėjimų žurnalas, idempotentiniai pervežimai; suite PASS | Pervežimų konkurencija ir vienodas kiekių API formatas |
+| Įmonės ir katalogai | Įmonė su Owner, katalogai ir archyvavimas; CRUD auditas bei partnerių PUT/DELETE regresija PASS | Platesnė apkrova |
+| Narystės | Kelių rolių rinkinys, seno role formato palaikymas, kvietimų token hash, priėmimas ir pašalinimas; matrica / expiry / rotation PASS | Kvietimų el. laiškų siuntimas pasirinktinai |
+| Atsargos | Priėmimas, partijos, likučiai, judėjimų žurnalas, vienodi vieši kiekiai; pervežimų ir mišrios konkurencijos suite PASS | Didesnė apkrova |
 | Gamyba ir siuntos | BOM versijos, tikslus sunaudojimas, kilmė, išsiuntimas, pristatymas; konkurencijos / rollback suite PASS | Platesnė apkrova ir papildomi ribiniai scenarijai |
 | Atsekamumas | Upstream/downstream, poveikis likučiams ir siuntoms, blokavimas, Redis | Nukirpimo, didelio grafo ir duomenų apimties ribų testai |
-| Kokybė ir recalls | Incidentai, affected-batch snapshot, užduočių istorija, tikslūs perėjimų įvykiai, uždarymas ir saugus release; suite PASS | Partnerių kelių įmonių ribiniai scenarijai |
-| Partnerystės | Prašymai, patvirtinimas, atšaukimas, riboti TransferLink, perspėjimų propagavimas | Daugiažingsnė izoliacija, vėlyvi ryšiai, pakartotinis leidimas, pilnas scenarijus |
-| Analitika | Outbox worker, payload v1, 7 raportai ir analitinis dashboard, filtrai / laiko grupavimas; tikslių skaičių suite PASS; CSV yra | Replay/gedimų testai, CSV ribos; frontend dar nėra |
+| Kokybė ir recalls | Incidentų dedup, snapshot, istorija, tikslūs perėjimų įvykiai, saugus release ir partnerių grandinė; suite PASS | Didesni rizikos grafai |
+| Partnerystės | Sutikimo generation, nuolatinis revoke, švieži link, A → B → C vėlyvi perspėjimai, ciklai / dedup ir privatumas; suite PASS | Didesnė apkrova |
+| Analitika | Outbox, payload v1, 7 raportai ir dashboard, filtrai, skaitiniai JSON skaitikliai, stabilus CSV su ribos headers; suite PASS | Replay/gedimų testai; frontend dar nėra |
 | Eksploatavimas | Compose, Dockerfile, secrets konfigūracija, healthchecks; izoliuotas fresh DB testų runner ir logai | CI, demo seed, API konteinerio pilnas HTTP scenarijus ir atkūrimo procedūros |
 | Frontend | Direktorijų vieta | Veikianti klientinė dalis neįgyvendinta |
 
@@ -39,17 +39,17 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-03 | Įmonės kūrimas | K | Kūrėjas tampa Owner |
 | FR-04 | Aktyvi įmonė | K | Pasirenkama `companyId` maršrute, ne antrašte |
 | FR-05 | Įmonės profilis | K | GET/PUT |
-| FR-06 | Nariai ir rolės | D | Kvietimai ir keitimas yra; kelios rolės vienai narystei nepalaikomos |
+| FR-06 | Nariai ir rolės | K | roles rinkinys, legacy role, migracija ir teisių matrica patikrinti |
 | FR-07 | Kelios įmonės vartotojui | K | Atskira narystė kiekvienai įmonei |
 | FR-08 | Sandėliai | K | CRUD su archyvavimu |
 | FR-09 | Produktai | K | SKU unikalumas įmonėje |
 | FR-10 | Produktų tipai | K | RawMaterial, Component, FinishedProduct |
-| FR-11 | Išoriniai partneriai | K | Supplier, Customer, Both; nauji PUT/DELETE nepatvirtinti |
+| FR-11 | Išoriniai partneriai | K | Supplier, Customer, Both; CRUD ir auditas patikrinti |
 | FR-12 | BOM versijos | K | Nekintami komponentai ir vienetai |
 | FR-13 | Priėmimas | K | Draft → Confirmed |
 | FR-14 | Partijos | K | Vidinis kodas ir tiekėjo kodas |
 | FR-15 | Likučiai | K | Pagal įmonę, sandėlį, partiją |
-| FR-16 | Judėjimai ir neneigiami likučiai | K | Gamybos / dispatch konkurencija ir rollback patikrinti; pervežimų konkurencija dar papildytina |
+| FR-16 | Judėjimai ir neneigiami likučiai | K | Gamybos / dispatch / transfer konkurencija, rollback ir vienkartiniai ledger efektai patikrinti |
 | FR-17 | Pervežimas tarp sandėlių | K | Naujas Draft → Confirmed kelias |
 | FR-18 | Pirkimo užsakymai | N | Pasirenkama plėtra; priėmimas veikia be PO |
 | FR-19 | Dalinis PO priėmimas | N | Pasirenkama plėtra, priklauso nuo FR-18 |
@@ -64,15 +64,15 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-28 | Pristatymas ir istorija | K | Delivered, judėjimai, audit/outbox |
 | FR-29 | Partnerystės | K | Pending, Approved, Rejected, Revoked; naujas kodas |
 | FR-30 | TransferLink | K | Viena pilna siuntos eilutė ↔ viena priėmimo eilutė |
-| FR-31 | Ribotas dalijimasis | D | Atsakymo laukų whitelist yra; revoke/reapprove ir izoliacijos regresija nebaigta |
-| FR-32 | Partnerių kokybės perspėjimai | D | Propagavimas yra; vėlyvo link ir kelių įmonių scenarijai nepatvirtinti |
+| FR-31 | Ribotas dalijimasis | K | Whitelist, nuolatinis link revoke, consent generation ir izoliacija patikrinti |
+| FR-32 | Partnerių kokybės perspėjimai | K | A → B → C, vėlyvas link, nesusijusi įmonė, ciklai ir dedup patikrinti |
 | FR-33 | Kokybės incidentas | K | Partija Defective, priežastis |
 | FR-34 | Downstream analizė | K | Neo4j grafas su ribomis |
 | FR-35 | Upstream ir downstream | K | Atskiri API |
 | FR-36 | Paveikti likučiai, siuntos, gavėjai | K | Konservatyvus partijų poveikis, `truncated` |
 | FR-37 | Atsargų blokavimas | K | Available → Blocked ir ledger |
 | FR-38 | Recall byla | K | Detail grąžina affectedBatches; naujų bylų snapshot ir legacy žymėjimas patikrinti |
-| FR-39 | Perspėjimų perdavimas | D | Yra eilė ir dedup; 3 įmonių grandinė nepatvirtinta |
+| FR-39 | Perspėjimų perdavimas | K | Trijų įmonių ir vėlyvo sutikimo scenarijai patikrinti, privatus kilmės grafas negrąžinamas |
 | FR-40 | Recall veiksmų istorija | K | Nekintami HAS_CHANGE įrašai, teisingi įvykiai, no-op ir legacy baseline patikrinti |
 | FR-41 | Redis impact cache | K | Cache-aside |
 | FR-42 | Kitų agregacijų cache | K | Dashboard, upstream |
@@ -80,13 +80,13 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-44 | Outbox į ClickHouse | D | Realus delivery ir legacy payload patikrinti; gedimų / retry / replay scenarijai dar nepatvirtinti |
 | FR-45 | Analitiniai raportai | K | 7 tipai, product/supplier/eventType ir day/week/month; tikslūs skaičiai bei legacy payload patikrinti |
 | FR-46 | Analitinis dashboard | D | ClickHouse `/analytics/dashboard` API ir tikslūs skaičiai yra; frontend dar neįgyvendintas |
-| FR-47 | Filtrai ir puslapiavimas | D | Dauguma sąrašų puslapiuojami; nevienodas paieškos/filtrų padengimas |
-| FR-48 | API dokumentacija | D | Swagger ir maršrutų katalogas yra; dictionary atsakymų OpenAPI schemos silpnos |
-| FR-49 | Validacija ir klaidos | D | DTO validacija ir ProblemDetails; 400/422 bei atsakymų kontraktai nevienodi |
-| FR-50 | Auditas | D | Kritinės operacijos; ne visų CRUD veiksmų istorija |
+| FR-47 | Filtrai ir puslapiavimas | K | Produktai, sandėliai, partijos, siuntos; papildyti warehouse / quality / product / recipient / search filtrai ir regresija |
+| FR-48 | API dokumentacija | K | Swagger response modeliai, puslapiai, analytics oneOf, CSV headers ir ProblemDetails; visų API operacijų schemos tikrinamos |
+| FR-49 | Validacija ir klaidos | K | 400 malformed / shape, 401/403/404, 409 būsenos, 415 media ir 422 verslo taisyklės; struktūrizuotų atsakymų regresija |
+| FR-50 | Auditas | K | Kritinės operacijos ir katalogų / įmonių create/update/archive; pakartotas archive nedubliuoja įrašo |
 | FR-51 | Compose, README, seed | D | Compose ir instrukcija yra; atkuriamo seed nėra |
 | FR-52 | Pranešimai | K | Globalūs / įmonės, perskaitymo žymėjimas; naujas kodas |
-| FR-53 | CSV | D | Eksportas yra; tuščio rezultato antraštės ir apimties riba neužbaigtos |
+| FR-53 | CSV | K | Stabilios antraštės, UTF-8 / quoting / formulės, autorizacija, aiškus 10000 limitas ir tikslus truncated; testuota ties 10000 ir 10001 |
 
 ## Kurso bendrieji reikalavimai
 

@@ -84,6 +84,11 @@ public sealed partial class WorkflowStore
         => RunAsync(uid, cid, QualityRoles, async (tx, c) =>
         {
             await OperationsDb.NodeAsync(tx, c, batchId.ToString(), "Batch");
+            var duplicate=await(await tx.RunAsync("""
+                MATCH (i:QualityIncident {companyId:$c,batchId:$bid,status:'Open',reason:$reason})
+                RETURN i.id AS id ORDER BY i.createdAt,i.id LIMIT 1
+                """,new {c,bid=batchId.ToString(),reason})).ToListAsync();
+            if(duplicate.Count>0) return await DocumentAsync(tx,c,duplicate[0]["id"].As<string>(),"QualityIncident");
             var id = Guid.NewGuid().ToString();
             await (await tx.RunAsync("""
                 MATCH (b:Batch {id:$bid, companyId:$c}) SET b.qualityStatus='Defective'

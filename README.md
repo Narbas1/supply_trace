@@ -2,7 +2,7 @@
 
 Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, partijų likučiai, gamyba, siuntos, kokybės incidentai ir partnerių informavimas.
 
-**Būsenos atnaujinimas: 2026-12-06.** Pilna dabartinė backend integracinė suite praėjo su tikromis izoliuotomis Neo4j, Redis ir ClickHouse DB. Build: 0 klaidų, 0 įspėjimų. Patikrinti tikslūs analitikos raportų / dashboard skaičiai, recall snapshot ir veiksmų istorija bei legacy migracija. Tai nėra viso backend užbaigimo deklaracija: partnerių ribiniai atvejai, CSV kontraktas ir kiti [BACKLOG](docs/BACKLOG.md) darbai lieka. Testuotas host API su Compose DB; pilnas API konteinerio scenarijus dar atskiras patikrinimas.
+**Būsenos atnaujinimas: 2026-12-06.** Backend 1–7 žingsniai įgyvendinti: analitika, recall, partnerių sutikimo versijos ir perspėjimai, kelių rolių narystės, viešas API kontraktas, CSV bei saugumo / atsargų konkurencijos regresija. Pilna suite praėjo su tikromis izoliuotomis Neo4j, Redis ir ClickHouse DB; build – 0 klaidų, 0 įspėjimų. Tai nėra viso backend užbaigimo deklaracija: atsparumo gedimams, seed, CI ir kiti [BACKLOG](docs/BACKLOG.md) darbai lieka. Testuotas host API su Compose DB; pilnas API konteinerio scenarijus dar atskiras patikrinimas.
 
 ## Dokumentacija
 
@@ -55,4 +55,4 @@ Compose naudoja savo Neo4j bazę `neo4j` ir atskirą volume. Tai nėra Neo4j Des
 
 Patikrintą backend bazę galima atkurti komanda `python scripts/test_backend.py` (veikiantis Docker Desktop, .NET 10, Python 3). Ji sukuria atskirą Compose projektą su laisvais prievadais ir naujais DB volumes, paleidžia build bei visą suite, išsaugo įrodymus `backend/SupplyTrace.Api/obj/integration/<run-id>/` ir sustabdo testų konteinerius. DB volumes išlieka; vietinė `.env` ir Desktop DB nenaudojamos. Testai nėra demonstracinis seed.
 
-Toliau – dalijimosi ribiniai atvejai, CSV / API kontrakto spragos, atkuriami demonstraciniai duomenys ir CI. Konkretūs darbai yra [BACKLOG](docs/BACKLOG.md); frontend yra atskiras likęs sistemos komponentas.
+Toliau – outbox / cache atsparumo patikros, atkuriami demonstraciniai duomenys, CI ir pilnas konteinerizuoto API patikrinimas. Konkretūs darbai yra [BACKLOG](docs/BACKLOG.md); frontend yra atskiras likęs sistemos komponentas.

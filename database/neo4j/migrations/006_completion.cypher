@@ -7,8 +7,7 @@ CREATE CONSTRAINT recall_action_id IF NOT EXISTS FOR (n:RecallAction) REQUIRE n.
 CREATE CONSTRAINT partnership_id IF NOT EXISTS FOR (n:Partnership) REQUIRE n.id IS UNIQUE;
 CREATE CONSTRAINT partnership_key IF NOT EXISTS FOR (n:Partnership) REQUIRE n.pairKey IS UNIQUE;
 CREATE CONSTRAINT transfer_link_id IF NOT EXISTS FOR (n:TransferLink) REQUIRE n.id IS UNIQUE;
-CREATE CONSTRAINT transfer_sender_line IF NOT EXISTS FOR (n:TransferLink) REQUIRE n.senderLineId IS UNIQUE;
-CREATE CONSTRAINT transfer_receiver_line IF NOT EXISTS FOR (n:TransferLink) REQUIRE n.receiverLineId IS UNIQUE;
+// Active line reservations are managed by 008; revoked links retain their historical line IDs.
 CREATE CONSTRAINT notification_id IF NOT EXISTS FOR (n:Notification) REQUIRE n.id IS UNIQUE;
 CREATE CONSTRAINT notification_read_key IF NOT EXISTS FOR (n:NotificationRead) REQUIRE n.tenantKey IS UNIQUE;
 CREATE INDEX notification_company IF NOT EXISTS FOR (n:Notification) ON (n.companyId, n.createdAt);

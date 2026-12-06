@@ -16,9 +16,9 @@ API ir Infrastructure yra veikiantys .NET 10 projektai. Domain/Application direk
 
 ## Užklausos ir izoliacija
 
-JWT turi user `sub` ir sesijos `jti`; tikrinama parašas, HS256, issuer, audience, galiojimas ir Neo4j sesijos būsena. Logout atšaukia dabartinę sesiją. Įmonė parenkama `/companies/{companyId}`. Narystė yra aktyvus MEMBER_OF su viena role, ne token viduje užfiksuotas visam laikui leidimų sąrašas.
+JWT turi user `sub` ir sesijos `jti`; tikrinama parašas, HS256, issuer, audience, galiojimas ir Neo4j sesijos būsena. Logout atšaukia dabartinę sesiją. Įmonė parenkama `/companies/{companyId}`. Narystės MEMBER_OF `roles` rinkinys yra autoritetingas; senas `role` išlaikomas kaip prioritetinės rolės santrauka. Teisės sudedamos iš visų rolių ir tikrinamos DB, ne visam laikui užfiksuojamos JWT. Write autorizacija tikrinama jau įgijus įmonės užraktą.
 
-Privačius objektus skaito jų įmonės nariai; nepasiekiami objektai slepiami 404, nepakankama teisė operacijai gali grąžinti 403. Partnerystė nesuteikia bendros prieigos prie kitos įmonės katalogų ar kilmės grafo. TransferLink atsakyme naudojamas ribotų laukų sąrašas. Šių ribų pilna dabartinė regresija dar būtina.
+Privačius objektus skaito jų įmonės nariai; nepasiekiami objektai slepiami 404, nepakankama teisė operacijai grąžina 403. Partnerystė nesuteikia bendros prieigos prie kitos įmonės katalogų ar kilmės grafo. TransferLink ir notifications naudoja ribotų laukų sąrašą; `dedupKey` negrąžinamas. Šių ribų, atšauktos narystės ir visų ne Owner rolių matrica patikrinta suite.
 
 Owner/Admin valdo įmonę, katalogus, narius ir partnerystes. Priėmimą gali PurchasingManager/WarehouseWorker; pervežimus WarehouseWorker; gamybą ProductionWorker; siuntas LogisticsWorker; kokybę QualityManager. Owner/Admin turi ir šias operacines teises. Viewer skaito įmonės duomenis. Partnerių sąrašai, auditas ir outbox administracinė būsena skirti Owner/Admin.
 
@@ -26,7 +26,9 @@ Owner/Admin valdo įmonę, katalogus, narius ir partnerystes. Priėmimą gali Pu
 
 Neo4j operacinė transakcija apima dokumento būseną, likučių pakeitimus, ledger bei susijusį audit/outbox. `OperationsDb.LockCompanyAsync` didina `Company.graphVersion` ir įgyja įmonės mazgo rašymo užraktą. Tai serializuoja tos įmonės operacijas; skirtingos įmonės gali veikti atskirai. Tai nėra Redis distributed lock.
 
-Draft nerezervuoja atsargų. Confirm/complete/dispatch iš naujo tikrina prieinamumą. Pakartotinai patvirtintas dokumentas turi grąžinti esamą rezultatą be dvigubo nurašymo. Dabartinę visų kelių konkurenciją dar reikia patvirtinti testais. Kai kurie nauji administraciniai GET taip pat naudoja write helper ir padidina graphVersion – nereikalingos invalidacijos spraga.
+Draft nerezervuoja atsargų. Confirm/complete/dispatch iš naujo tikrina prieinamumą. Pakartotinai patvirtintas dokumentas grąžina esamą rezultatą be dvigubo nurašymo. Patikrinti du lygiagretūs pervežimai ir mišri production / dispatch / transfer konkurencija prieš tą patį likutį, rollback ir pakartojimas. Administraciniai GET naudoja read transakcijas; write no-op graphVersion didinimas dar optimizuotinas.
+
+Viešą kiekių serializaciją tvarko `PublicDictionaryConverter`: mikrovienetai konvertuojami į decimal, vidiniai raktai ir `*Micros` negrąžinami. Tai taikoma ir cache įrašymui. Cache prefiksas `st:v2` atskiria seną formatą. OpenAPI atsakymų modeliai yra `Dtos/Responses.cs`; metodų / išteklių schemos ir ProblemDetails aprašomi `ApiResponseOperationFilter`. Katalogų / įmonių CRUD įrašo auditą toje pačioje transakcijoje.
 
 ## Cache
 
@@ -44,7 +46,9 @@ Analitika gali vėluoti, o ClickHouse gedimas neturi atšaukti priėmimo ar gamy
 
 ## Partnerių perspėjimai
 
-Incidento poveikis skaičiuojamas įmonės viduje, tada per patvirtintus TransferLink ir aktyvias partnerystes perduodamas į susijusias įmones. Vidinis propagavimas nesuteikia iniciatoriui svetimo grafo. Pranešimų dedup remiasi incidento ir link kombinacija; bendras žingsnių limitas 1000. Partnerio atsargos automatiškai neblokuojamos – jis gauna perspėjimą.
+Incidento poveikis skaičiuojamas įmonės viduje, tada per patvirtintus TransferLink ir aktyvios sutikimo versijos partnerystes perduodamas į susijusias įmones. Vidinis `QualityExposure` saugo rizikos kilmę vėlyvam perskaičiavimui; jo nėra partnerio API atsakymuose. Tvirtinant vėlyvą link ieškoma aktyvių upstream incidentų ir gautų rizikų, tada perspėjimas sklinda ir jau egzistuojančiais downstream link. Vidinis propagavimas nesuteikia iniciatoriui svetimo grafo. Dedup remiasi rizikos ir link kombinacija; žingsnių limitas 1000. Pakartotas atviras tos pačios partijos / priežasties incidentas grąžina esamą įrašą. Partnerio atsargos automatiškai neblokuojamos.
+
+Kiekvienas naujas partnership prašymas padidina `generation`. Link saugo `partnershipGeneration`. Revoke visam laikui pažymi ankstesnius link Revoked ir atlaisvina aktyvių eilučių reservation raktus; naujas approve jų neatgaivina. Reikia naujo pasiūlymo ir gavėjo patvirtinimo. Abi eilutės validuojamos prieš rezervuojant – negalima rezervuoti svetimos trečios įmonės receipt UUID. Seni line ID lieka istorijoje, unikalūs yra tik aktyvių rezervacijų raktai.
 
 ## Eksploatavimo ribos
 

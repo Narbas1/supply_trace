@@ -5,16 +5,17 @@ namespace SupplyTrace.Infrastructure.Neo4j;
 
 internal static class OperationsDb
 {
-    public static async Task AuthorizeAsync(IAsyncQueryRunner tx, string uid, string cid, string[]? roles = null)
+    public static async Task AuthorizeAsync(IAsyncQueryRunner tx, string uid, string cid, string[]? roles = null, bool lockCompany = true)
     {
+        // Check membership again AFTER acquiring the operation lock: role removal must win over queued writes.
+        if (roles is not null && lockCompany) await LockCompanyAsync(tx, cid);
         var rows = await (await tx.RunAsync("""
-            MATCH (:User {id:$uid})-[m:MEMBER_OF {active:true}]->(:Company {id:$cid}) RETURN m.role AS role
+            MATCH (:User {id:$uid})-[m:MEMBER_OF {active:true}]->(:Company {id:$cid}) RETURN coalesce(m.roles,[m.role]) AS roles
             """, new { uid, cid })).ToListAsync();
         if (rows.Count == 0) throw new InventoryException(404, "Company not found.");
         if (roles is not null)
         {
-            if (!roles.Contains(rows[0]["role"].As<string>())) throw new InventoryException(403, "Permission denied.");
-            await LockCompanyAsync(tx, cid);
+            if (!rows[0]["roles"].As<List<string>>().Any(roles.Contains)) throw new InventoryException(403, "Permission denied.");
         }
     }
 

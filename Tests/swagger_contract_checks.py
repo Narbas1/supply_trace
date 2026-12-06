@@ -76,6 +76,29 @@ def check_contract(document):
         operation = paths[PREFIX + '/batches/{batchId}/' + suffix]['get']
         names = {p.get('name') for p in operation.get('parameters', [])}
         require({'maxDepth', 'maxNodes'} <= names, suffix + ' is missing graph-limit parameters.')
+    schemas = document.get('components', {}).get('schemas', {})
+    def resolve(schema):
+        return schemas[schema['$ref'].split('/')[-1]] if '$ref' in schema else schema
+    for path, methods in paths.items():
+        if not path.startswith('/api/v1/'):
+            continue
+        for method, operation in methods.items():
+            if method not in ('get', 'post', 'put', 'patch', 'delete'):
+                continue
+            responses = operation.get('responses', {})
+            require({'400', '401', '403', '404', '409', '422'} <= set(responses), 'Missing error contracts: ' + path)
+            for code, response in responses.items():
+                if code.startswith('2') and code != '204' and not path.endswith('/analytics/export'):
+                    schema = response.get('content', {}).get('application/json', {}).get('schema')
+                    require(schema, 'Missing response schema: ' + path)
+                    resolved = resolve(schema)
+                    require(resolved.get('properties') or resolved.get('oneOf') or path.endswith('/analytics/outbox'), 'Unstructured response schema: ' + path)
+    transfer = resolve(paths[PREFIX + '/inventory/transfers/{id}']['get']['responses']['200']['content']['application/json']['schema'])
+    require(transfer['properties']['quantity']['type'] == 'number', 'Transfer quantity must use normal public units')
+    require('quantityMicros' not in transfer['properties'], 'Storage quantity leaked into OpenAPI')
+    export = paths[PREFIX + '/analytics/export']['get']['responses']['200']
+    require('text/csv' in export.get('content', {}), 'CSV content type missing')
+    require({'X-Export-Limit', 'X-Export-Row-Count', 'X-Export-Truncated'} <= set(export.get('headers', {})), 'CSV limit metadata missing')
     return checked
 
 

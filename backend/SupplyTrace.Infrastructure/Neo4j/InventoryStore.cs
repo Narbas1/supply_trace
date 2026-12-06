@@ -214,14 +214,15 @@ public sealed class InventoryStore(IDriver driver, IOptions<Neo4jOptions> option
             "receipts" => ("GoodsReceipt", "n {.*, receivedAt:toString(n.receivedAt), createdAt:toString(n.createdAt), updatedAt:toString(n.updatedAt), confirmedAt:toString(n.confirmedAt)}",
                 "AND ($status IS NULL OR n.status=$status)", "n.createdAt DESC, n.id"),
             "batches" => ("Batch", "n {.*, quantityCreatedMicros:null, quantityCreated:n.quantityCreatedMicros/1000000.0, createdAt:toString(n.createdAt)}",
-                "AND ($search IS NULL OR toLower(n.batchCode) CONTAINS toLower($search) OR toLower(n.sourceBatchCode) CONTAINS toLower($search))", "n.createdAt DESC, n.id"),
+                "AND ($search IS NULL OR toLower(n.batchCode) CONTAINS toLower($search) OR toLower(n.sourceBatchCode) CONTAINS toLower($search)) AND ($status IS NULL OR n.qualityStatus=$status)", "n.createdAt DESC, n.id"),
             "balances" => ("StockBalance", "n {.*, availableMicros:null, blockedMicros:null, availableQuantity:n.availableMicros/1000000.0, blockedQuantity:n.blockedMicros/1000000.0, updatedAt:toString(n.updatedAt)}", "", "n.warehouseId, n.batchId"),
             "movements" => ("StockMovement", "n {.*, quantityMicros:null, quantity:n.quantityMicros/1000000.0, createdAt:toString(n.createdAt)}", "", "n.createdAt DESC, n.id"),
             _ => throw new ArgumentOutOfRangeException(nameof(resource))
         };
+        var warehouseFilter=resource=="batches"?"EXISTS { MATCH (:StockBalance {companyId:$cid,warehouseId:$warehouseId,batchId:n.id}) }":"n.warehouseId=$warehouseId";
         var match = $$"""
             MATCH (n:{{label}} {companyId:$cid})
-            WHERE ($warehouseId IS NULL OR n.warehouseId=$warehouseId)
+            WHERE ($warehouseId IS NULL OR {{warehouseFilter}})
                 AND ($productId IS NULL OR n.productId=$productId) {{extraWhere}}
             """;
         await using var session = Session();

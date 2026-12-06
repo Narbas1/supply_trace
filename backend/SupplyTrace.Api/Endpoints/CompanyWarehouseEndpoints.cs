@@ -14,7 +14,7 @@ public static class CompanyWarehouseEndpoints
         group.MapGet("/mine", async (CompanyWarehouseStore store, ClaimsPrincipal user,
             int page = 1, int pageSize = 20) =>
         {
-            if (!ValidPage(page, pageSize)) return Results.BadRequest(new { error = "page must be 1–1000000; pageSize must be 1–100." });
+            if (!ValidPage(page, pageSize)) return Results.Problem(statusCode:400,title:"page must be 1–1000000; pageSize must be 1–100.");
             return Results.Ok(await store.ListCompaniesAsync(user.FindFirstValue("sub")!, page, pageSize));
         });
 
@@ -24,8 +24,8 @@ public static class CompanyWarehouseEndpoints
         {
             if (await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId) is null) return Results.NotFound();
             if (!ValidPage(page, pageSize) || search?.Length > 200 || status is not (null or "Active" or "Archived"))
-                return Results.BadRequest(new { error = "Invalid pagination, search (max 200) or status (Active/Archived)." });
-            return Results.Ok(await store.ListWarehousesAsync(companyId, page, pageSize, search?.Trim(), status));
+                return Results.Problem(statusCode:400,title:"Invalid pagination, search (max 200) or status (Active/Archived).");
+            return Results.Ok(await store.ListWarehousesAsync(user.FindFirstValue("sub")!,companyId, page, pageSize, search?.Trim(), status));
         });
 
         group.MapPut("/{companyId:guid}", async (Guid companyId, CreateCompanyRequest request,
@@ -75,7 +75,7 @@ public static class CompanyWarehouseEndpoints
         group.MapGet("/{companyId:guid}", async (Guid companyId, CompanyWarehouseStore store, AuthStore auth, ClaimsPrincipal user) =>
         {
             if (await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId) is null) return Results.NotFound();
-            var company = await store.GetCompanyAsync(companyId);
+            var company = await store.GetCompanyAsync(user.FindFirstValue("sub")!,companyId);
             return company is null ? Results.NotFound() : Results.Ok(company);
         });
 
@@ -96,7 +96,7 @@ public static class CompanyWarehouseEndpoints
             Guid companyId, Guid warehouseId, CompanyWarehouseStore store, AuthStore auth, ClaimsPrincipal user) =>
         {
             if (await auth.GetRoleAsync(user.FindFirstValue("sub")!, companyId) is null) return Results.NotFound();
-            var warehouse = await store.GetWarehouseAsync(companyId, warehouseId);
+            var warehouse = await store.GetWarehouseAsync(user.FindFirstValue("sub")!,companyId, warehouseId);
             return warehouse is null ? Results.NotFound() : Results.Ok(warehouse);
         });
     }

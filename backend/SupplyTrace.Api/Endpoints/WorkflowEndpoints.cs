@@ -44,8 +44,8 @@ public static class WorkflowEndpoints
             var result = await store.CreateProductionAsync(Uid(user),companyId,request.ProductId,request.BomVersionId,request.Quantity);
             return Results.Created($"/api/v1/companies/{companyId}/production-orders/{result["id"]}",result);
         }).WithTags("Production");
-        group.MapGet("/production-orders", async (Guid companyId,WorkflowStore store,ClaimsPrincipal user,int page=1,int pageSize=20,string? status=null) =>
-            Page(page,pageSize) && status is null or "Draft" or "Completed" or "Cancelled" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"production",page,pageSize,status)) : BadFilters()).WithTags("Production");
+        group.MapGet("/production-orders", async (Guid companyId,WorkflowStore store,ClaimsPrincipal user,int page=1,int pageSize=20,string? status=null,string? search=null,Guid? productId=null) =>
+            Page(page,pageSize) && search?.Length is not >200 && status is null or "Draft" or "Completed" or "Cancelled" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"production",page,pageSize,status,search,productId)) : BadFilters()).WithTags("Production");
         group.MapGet("/production-orders/{orderId:guid}", async (Guid companyId,Guid orderId,WorkflowStore store,ClaimsPrincipal user) =>
             Results.Ok(await store.GetAsync(Uid(user),companyId,orderId,"production"))).WithTags("Production");
         group.MapPost("/production-orders/{orderId:guid}/complete",async (Guid companyId,Guid orderId,CompleteProductionRequest request,WorkflowStore store,ClaimsPrincipal user) =>
@@ -59,8 +59,8 @@ public static class WorkflowEndpoints
             var result=await store.CreateShipmentAsync(Uid(user),companyId,request.WarehouseId,request.RecipientId,request.Lines);
             return Results.Created($"/api/v1/companies/{companyId}/shipments/{result["id"]}",result);
         }).WithTags("Shipments");
-        group.MapGet("/shipments",async (Guid companyId,WorkflowStore store,ClaimsPrincipal user,int page=1,int pageSize=20,string? status=null) =>
-            Page(page,pageSize) && status is null or "Draft" or "Dispatched" or "Delivered" or "Cancelled" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"shipments",page,pageSize,status)) : BadFilters()).WithTags("Shipments");
+        group.MapGet("/shipments",async (Guid companyId,WorkflowStore store,ClaimsPrincipal user,int page=1,int pageSize=20,string? status=null,string? search=null,Guid? productId=null,Guid? warehouseId=null,Guid? recipientId=null) =>
+            Page(page,pageSize) && search?.Length is not >200 && status is null or "Draft" or "Dispatched" or "Delivered" or "Cancelled" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"shipments",page,pageSize,status,search,productId,warehouseId,recipientId)) : BadFilters()).WithTags("Shipments");
         group.MapGet("/shipments/{shipmentId:guid}",async (Guid companyId,Guid shipmentId,WorkflowStore store,ClaimsPrincipal user) =>
             Results.Ok(await store.GetAsync(Uid(user),companyId,shipmentId,"shipments"))).WithTags("Shipments");
         group.MapPost("/shipments/{shipmentId:guid}/dispatch",async (Guid companyId,Guid shipmentId,WorkflowStore store,ClaimsPrincipal user) =>
@@ -76,7 +76,7 @@ public static class WorkflowEndpoints
             return Results.Created($"/api/v1/companies/{companyId}/quality-incidents/{result["id"]}",result);
         }).WithTags("Quality & Traceability");
         group.MapGet("/quality-incidents",async (Guid companyId,WorkflowStore store,ClaimsPrincipal user,int page=1,int pageSize=20,string? status=null) =>
-            Page(page,pageSize) && status is null or "Open" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"incidents",page,pageSize,status)) : BadFilters()).WithTags("Quality & Traceability");
+            Page(page,pageSize) && status is null or "Open" or "Closed" ? Results.Ok(await store.ListAsync(Uid(user),companyId,"incidents",page,pageSize,status)) : BadFilters()).WithTags("Quality & Traceability");
         group.MapGet("/quality-incidents/{incidentId:guid}",async (Guid companyId,Guid incidentId,WorkflowStore store,ClaimsPrincipal user) =>
             Results.Ok(await store.GetAsync(Uid(user),companyId,incidentId,"incidents"))).WithTags("Quality & Traceability");
         group.MapGet("/batches/{batchId:guid}/impact",async (Guid companyId,Guid batchId,WorkflowStore store,QueryCache cache,ClaimsPrincipal user,HttpContext http,int maxDepth=10,int maxNodes=300) =>
@@ -88,7 +88,7 @@ public static class WorkflowEndpoints
         group.MapGet("/dashboard",async (Guid companyId,WorkflowStore store,QueryCache cache,ClaimsPrincipal user,HttpContext http) =>
         {
             var version=await store.CompanyVersionAsync(Uid(user),companyId);
-            var cached=await cache.ReadAsync($"st:v1:{companyId}:dashboard:{version}",()=>store.DashboardAsync(Uid(user),companyId));
+            var cached=await cache.ReadAsync($"st:v2:{companyId}:dashboard:{version}",()=>store.DashboardAsync(Uid(user),companyId));
             http.Response.Headers["X-Cache"]=cached.Status;
             return Results.Json(cached.Data);
         }).WithTags("Dashboard");
@@ -98,7 +98,7 @@ public static class WorkflowEndpoints
     {
         if (depth is < 1 or > 10 || nodes is < 1 or > 1000) return BadFilters();
         var version=await store.TraceVersionAsync(Uid(user),cid,bid);
-        var cached=await cache.ReadAsync($"st:v1:{cid}:trace:{bid}:{upstream}:{depth}:{nodes}:{version}",()=>store.TraceAsync(Uid(user),cid,bid,upstream,depth,nodes));
+        var cached=await cache.ReadAsync($"st:v2:{cid}:trace:{bid}:{upstream}:{depth}:{nodes}:{version}",()=>store.TraceAsync(Uid(user),cid,bid,upstream,depth,nodes));
         if (!upstream) await store.RecordImpactAsync(Uid(user),cid,bid,depth,nodes,cached.Status);
         http.Response.Headers["X-Cache"]=cached.Status;
         return Results.Json(cached.Data);

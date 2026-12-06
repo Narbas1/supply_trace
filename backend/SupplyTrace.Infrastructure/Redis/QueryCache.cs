@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
+using SupplyTrace.Infrastructure.Neo4j;
 
 namespace SupplyTrace.Infrastructure.Redis;
 
@@ -43,7 +44,7 @@ public sealed class QueryCache : IDisposable
             catch (Exception ex) when (ex is RedisException or JsonException)
             { logger.LogWarning("Redis cache read unavailable ({ErrorType}); using Neo4j.", ex.GetType().Name); }
         }
-        var data = JsonSerializer.SerializeToNode(await factory())!.AsObject();
+        var data = JsonSerializer.SerializeToNode(await factory(),PublicJson.Options)!.AsObject();
         var status = db is null ? "BYPASS" : "MISS";
         if (db is not null)
         {

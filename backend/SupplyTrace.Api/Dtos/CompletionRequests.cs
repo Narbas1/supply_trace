@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 namespace SupplyTrace.Api.Dtos;
-public sealed record InviteRequest([property:Required,EmailAddress,StringLength(254)]string Email,[property:Required]string Role);
-public sealed record RoleRequest([property:Required]string Role);
+public sealed record InviteRequest([property:Required,EmailAddress,StringLength(254)]string Email,string? Role=null,List<string>? Roles=null);
+public sealed record RoleRequest(string? Role=null,List<string>? Roles=null);
 public sealed record StockTransferRequest(Guid SourceWarehouseId,Guid DestinationWarehouseId,Guid BatchId,decimal Quantity);
 public sealed record RecallRequest(Guid BatchId,[property:Required,StringLength(2000)]string Reason);
 public sealed record ActionRequest([property:Required]string Type,[property:StringLength(2000)]string Notes="");

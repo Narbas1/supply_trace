@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 
@@ -11,6 +12,19 @@ public sealed class AnalyticsUnavailableException(string message):Exception(mess
 
 public sealed class AnalyticsClient : IDisposable
 {
+    public const int ReportLimit=10000;
+    public static string[] Columns(string report)=>report switch
+    {
+        "overview"=>["event_type","events"],
+        "receipts"=>["day","product_id","unit","quantity"],
+        "production"=>["day","product_id","unit","orders","quantity"],
+        "shipments"=>["day","event_type","shipments"],
+        "quality"=>["day","supplier_id","product_id","event_type","events"],
+        "delivery-times" or "recall-times"=>["entity_id","duration_seconds","average_duration_seconds"],
+        "dashboard"=>["companiesRegistered","warehousesCreated","productsCreated","receipts","productionOrders","shipmentsDispatched",
+            "shipmentsDelivered","qualityIncidents","impactAnalyses","recallsStarted","recallsResolved"],
+        _=>throw new ArgumentException("Unknown analytics report.")
+    };
     private readonly HttpClient http;
     private readonly string url;
     private readonly string database;
@@ -103,11 +117,20 @@ public sealed class AnalyticsClient : IDisposable
             _=>throw new ArgumentException("Unknown analytics report.")
         };
         await EnsureSchemaAsync();
-        query="WITH "+lines+" AS event_lines "+query+" LIMIT 10000 FORMAT JSONEachRow";
+        query="WITH "+lines+" AS event_lines "+query+$" LIMIT {ReportLimit+1} FORMAT JSONEachRow";
         var data=await ExecuteAsync(query,new(){{"company",companyId.ToString()},{"from",from.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},
             {"to",to.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},{"product",productId??""},{"supplier",supplierId??""},{"event",eventType??""}});
-        var rows=data.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>JsonSerializer.Deserialize<JsonElement>(line)).ToList();
-        return JsonSerializer.SerializeToElement(new {report,from,to,companyId,granularity,productId,supplierId,eventType,items=rows,truncated=rows.Count==10000,isEventuallyConsistent=true});
+        var integerColumns=new HashSet<string>{"events","orders","shipments","duration_seconds","companiesRegistered","warehousesCreated","productsCreated",
+            "receipts","productionOrders","shipmentsDispatched","shipmentsDelivered","qualityIncidents","impactAnalyses","recallsStarted","recallsResolved"};
+        var rows=data.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>
+        {
+            var row=JsonNode.Parse(line)!.AsObject();
+            foreach(var name in integerColumns)
+                if(row[name] is JsonValue value && value.TryGetValue<string>(out var text) && long.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out var number))row[name]=number;
+            return JsonSerializer.SerializeToElement(row);
+        }).ToList();
+        return JsonSerializer.SerializeToElement(new {report,from,to,companyId,granularity,productId,supplierId,eventType,
+            items=rows.Take(ReportLimit),limit=ReportLimit,truncated=rows.Count>ReportLimit,isEventuallyConsistent=true});
     }
     public void Dispose(){http.Dispose();schemaLock.Dispose();}
 }

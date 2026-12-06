@@ -69,7 +69,7 @@ Aplinkoje `:` pakeičiamas `__`, pvz. `Neo4j__Database`, `ClickHouse__Username`.
 
 ## Migracijos ir diagnostika
 
-Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir vykdomi failų vardų tvarka API starto metu. Šiuo metu 001–007; nėra pritaikytų versijų žurnalo, todėl schema remiasi `IF NOT EXISTS`, o 007 duomenų papildymas – istorijos nebuvimo patikra. Klaida startup metu gali neleisti API startuoti. Per Neo4j Query:
+Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir vykdomi failų vardų tvarka API starto metu. Šiuo metu 001–008; nėra pritaikytų versijų žurnalo, todėl schema remiasi `IF NOT EXISTS`, 007 – istorijos nebuvimo patikra, 008 – roles/generation backfill ir aktyvių rezervacijų migracija. Viso rinkinio replay patikrintas ir po partnerystės revoke / renewal. Klaida startup metu gali neleisti API startuoti. Per Neo4j Query:
 
 ```cypher
 SHOW CONSTRAINTS;

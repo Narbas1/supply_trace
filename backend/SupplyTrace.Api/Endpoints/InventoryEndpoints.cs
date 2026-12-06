@@ -74,10 +74,10 @@ public static class InventoryEndpoints
         }).WithSummary("Atomiškai patvirtinti gavimą ir sukurti atsargas (pakartojimas jų nedubliuoja)");
 
         group.MapGet("/batches", async (Guid companyId, InventoryStore store, ClaimsPrincipal user,
-            int page = 1, int pageSize = 20, Guid? productId = null, string? search = null) =>
+            int page = 1, int pageSize = 20, Guid? productId = null, string? search = null,Guid? warehouseId=null,string? status=null) =>
         {
-            if (!ValidPage(page, pageSize) || search?.Length > 200) return BadFilters();
-            return Results.Ok(await store.ListAsync(UserId(user), companyId, "batches", page, pageSize, null, productId, null, search?.Trim()));
+            if (!ValidPage(page, pageSize) || search?.Length > 200 || status is not (null or "Approved" or "Defective" or "Blocked")) return BadFilters();
+            return Results.Ok(await store.ListAsync(UserId(user), companyId, "batches", page, pageSize, warehouseId, productId, status, search?.Trim()));
         }).WithSummary("Partijų sąrašas su paieška pagal vidinį arba tiekėjo kodą");
 
         group.MapGet("/batches/{batchId:guid}", async (Guid companyId, Guid batchId, InventoryStore store, ClaimsPrincipal user) =>

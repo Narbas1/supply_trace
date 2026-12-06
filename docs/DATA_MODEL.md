@@ -18,11 +18,12 @@ Neo4j yra pirminė operacinė saugykla. Toliau pateiktas esminių esybių ir ry�
 | ProductionOrder | Gaminys, BOM, kiekis, būsena ir rezultatas |
 | Shipment / ShipmentLine | Sandėlis, gavėjas, partijos, kiekiai, statusas, laiko žymos |
 | QualityIncident | Šakninė partija, priežastis, būsena |
-| Invitation | Įmonė, normalizedEmail, role, tokenHash, galiojimas ir statusas |
+| Invitation | Įmonė, normalizedEmail, roles, legacy role, tokenHash, galiojimas ir statusas |
 | StockTransfer | Ta pati partija, source/destination sandėliai, kiekis, statusas |
 | RecallCase / RecallAction | Poveikio snapshot, užduotys, jų būsenos ir pastabos |
-| Partnership | Įmonių pora, unikalus pairKey, statusas |
-| TransferLink | Partnerystė, senderLineId, receiverLineId, dalijimosi būsena |
+| Partnership | Įmonių pora, unikalus pairKey, statusas, sutikimo generation |
+| TransferLink | Partnerystė / generation, senderLineId, receiverLineId, aktyvūs reservation raktai ir būsena |
+| QualityExposure | Privati rizikos kilmė vėlyviems perspėjimams; nėra partnerio API atsakymuose |
 | Notification / NotificationRead | Pranešimas vartotojui / įmonei, dedup ir individualus perskaitymas |
 | AuditEntry | Veikėjas, įmonė, operacija, objektas ir laikas |
 | OutboxEvent | Stabilus event ID, tipas, payload, siuntimo būsena, attempts ir lease |
@@ -31,7 +32,7 @@ Neo4j yra pirminė operacinė saugykla. Toliau pateiktas esminių esybių ir ry�
 
 ```mermaid
 flowchart LR
-    User -->|MEMBER_OF role/active| Company
+    User -->|MEMBER_OF roles/active| Company
     Company -->|HAS_WAREHOUSE| Warehouse
     Company -->|HAS_GOODS_RECEIPT| Receipt[GoodsReceipt]
     Receipt -->|HAS_LINE| Line[GoodsReceiptLine]
@@ -58,7 +59,7 @@ ExternalPartner yra privatus tiekėjo / kliento įrašas. Partnership yra sutiki
 - Vienetai: `pcs`, `kg`, `g`, `l`, `ml`, `m`. Automatinio vienetų konvertavimo nėra.
 - Produktų tipai: RawMaterial, Component, FinishedProduct. Partnerių tipai: Supplier, Customer, Both.
 - Produkto vieneto neleidžiama keisti po operacinių / BOM nuorodų atsiradimo.
-- TransferLink unikaliai rezervuoja abi eilutes; daliniai daugelio eilučių atitikmenys nepalaikomi.
+- TransferLink unikaliai rezervuoja abi eilutes tik Pending/Confirmed būsenoje. Revoke atlaisvina reservation raktus, bet išsaugo istorinius line ID; naujam generation reikia naujo link. Daliniai atitikmenys nepalaikomi.
 
 ## Būsenų perėjimai
 
@@ -83,7 +84,9 @@ Upstream/downstream numatytos ribos: depth 10, nodes 300; maksimaliai depth 10 i
 
 ## Schemos failai
 
-001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications ir papildomi indeksai; 007 – RecallActionChange ir idempotentinis senų veiksmų dabartinės būsenos išsaugojimas. Visi paleidžiami automatiškai.
+001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications; 007 – RecallActionChange / legacy baseline; 008 – roles backfill, consent generation, aktyvios link rezervacijos ir QualityExposure. Visi paleidžiami automatiškai.
+
+008 panaikina senus transfer_sender_line / transfer_receiver_line constraints; 006 jų nebekuria, kad visas migracijų replay nesulūžtų nuo sąmoningai išsaugotų istorinių eilučių ID po renewal. Aktyvių senderReservationKey / receiverReservationKey unikalumas išlieka. Roles ir generation backfill yra idempotentinis; naujas startup neatgaivina revoked link.
 
 `RecallCase-[:AFFECTS]->Batch` naujose bylose saugo partijos kodo, produkto, vieneto ir pradinio kiekio snapshot. `RecallAction-[:HAS_CHANGE]->RecallActionChange` saugo ankstesnį / naują statusą ir pastabas, veikėją bei monotonišką sekos numerį vienai užduočiai. Atnaujinimas ir istorija įrašomi vienoje transakcijoje, įgijus įmonės užraktą. Ankstesnė istorija neperrašoma. Legacy įrašai aiškiai pažymėti `isBaseline`; istorijos nebuvimas nelaikomas įrodymu, kad nebuvo pakeitimų.
 

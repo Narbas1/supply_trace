@@ -22,13 +22,13 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
         var relation = product ? "HAS_PRODUCT" : "HAS_EXTERNAL_PARTNER";
         return QueryAsync($$"""
             MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(c:Company {id:$companyId})
-            WHERE m.role IN ['Owner', 'Admin']
+            WHERE any(role IN coalesce(m.roles,[m.role]) WHERE role IN ['Owner','Admin'])
             CREATE (c)-[:{{relation}}]->(n:{{label}})
             SET n = $fields, n.id=$id, n.companyId=$companyId, n.status='Active',
                 n.createdAt=datetime(), n.updatedAt=datetime()
             RETURN n {.*, createdAt:toString(n.createdAt), updatedAt:toString(n.updatedAt)} AS item
             """, new { userId, companyId = companyId.ToString(), id = Guid.NewGuid().ToString(), fields }, true,
-                product ? "product_created" : null, userId);
+                product ? "product_created" : "partner_created", userId);
     }
 
     public Task<Dictionary<string, object>?> GetAsync(string userId, Guid companyId, Guid id, bool product)
@@ -79,7 +79,7 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
             var rows = await (await tx.RunAsync("""
                 MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(:Company {id:$companyId})
                     -[:HAS_PRODUCT]->(n:Product {id:$id, companyId:$companyId})
-                WHERE m.role IN ['Owner', 'Admin']
+                WHERE any(role IN coalesce(m.roles,[m.role]) WHERE role IN ['Owner','Admin'])
                 SET n._catalogLock=true REMOVE n._catalogLock
                 RETURN n.unit AS unit, (EXISTS { MATCH (:GoodsReceiptLine)-[:FOR_PRODUCT]->(n) }
                     OR EXISTS { MATCH (:BomLine)-[:FOR_PRODUCT]->(n) }
@@ -94,6 +94,7 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
                 SET n += $fields, n.updatedAt=datetime()
                 RETURN n {.*, createdAt:toString(n.createdAt), updatedAt:toString(n.updatedAt)} AS item
                 """, parameters)).ToListAsync();
+            await OperationsDb.EventAsync(tx,companyId.ToString(),userId,id.ToString(),"product_updated",new {productId=id,unit=fields["unit"]});
             return updated[0]["item"].As<Dictionary<string, object>>();
         });
     }
@@ -102,11 +103,12 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
         => QueryAsync("""
         MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(:Company {id:$companyId})
             -[:HAS_PRODUCT]->(n:Product {id:$id, companyId:$companyId})
-        WHERE m.role IN ['Owner', 'Admin']
+        WHERE any(role IN coalesce(m.roles,[m.role]) WHERE role IN ['Owner','Admin'])
+        WITH n,n.status<>'Archived' AS changed
         SET n.updatedAt=CASE WHEN n.status='Archived' THEN n.updatedAt ELSE datetime() END,
             n.status='Archived'
-        RETURN n { .id } AS item
-        """, new { userId, companyId = companyId.ToString(), id = id.ToString() }, true);
+        RETURN n { .id,.companyId,.unit,changed:changed } AS item
+        """, new { userId, companyId = companyId.ToString(), id = id.ToString() }, true,"product_archived",userId);
 
     private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write,
         string? eventType = null, string? actorUserId = null)
@@ -118,9 +120,9 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
                 await OperationsDb.LockCompanyAsync(tx, cid);
             var rows = await (await tx.RunAsync(query, parameters)).ToListAsync();
             var result = rows.Count == 0 ? null : rows[0]["item"].As<Dictionary<string, object>>();
-            if (result is not null && eventType is not null)
+            if (result is not null && eventType is not null && result.GetValueOrDefault("changed") is not false)
                 await OperationsDb.EventAsync(tx, (string)result["companyId"], actorUserId!, (string)result["id"], eventType,
-                    new { productId = result["id"], unit = result["unit"] });
+                    new { productId = eventType.StartsWith("product_")?result["id"]:null, unit = result.GetValueOrDefault("unit") });
             return result;
         }
         return write ? await session.ExecuteWriteAsync(tx => Execute(tx))

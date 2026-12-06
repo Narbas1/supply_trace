@@ -8,9 +8,13 @@ Visi maršrutai, išskyrus register/login ir health, reikalauja `Authorization: 
 
 GET paprastai leidžiamas aktyviems įmonės nariams. Išimtys: members, invitations, partnerystės prašymų / partnerių sąrašai, audit ir outbox būsena – Owner/Admin. Įmonės kūrimui pakanka prisijungti. Įmonės / sandėlių / produktų / partnerių keitimas – Owner/Admin. Priėmimas: papildomai PurchasingManager ir WarehouseWorker; pervežimai: WarehouseWorker; gamyba ir BOM: ProductionWorker; siuntos: LogisticsWorker; kokybė ir recalls: QualityManager. Partnerystes / link valdo Owner/Admin. Globalių pranešimų ir kvietimo priėmimo teisės vertinamos pagal konkretų vartotoją.
 
-Įprasti kodai: 200 skaitymui ir daliai veiksmų; 201 senesniems kūrimo endpointams; 204 logout, archyvavimui / pašalinimui ir pranešimo perskaitymui; 400 netinkamas body/query; 401 netinkamas JWT; 403 nepakankama rolė; 404 neprieinamas / nerastas objektas; 409 konfliktas ar neleistina būsena; 422 daliai verslo validacijų; 429 auth limit; 503 nepasiekiama analitika. Klaidos daugiausia ProblemDetails / ValidationProblemDetails. Ne visi endpointai turi vienodus atsakymų DTO, todėl tikslią konkrečios operacijos formą tikrinti kode ir Swagger.
+Įprasti kodai: 200 skaitymui ir daliai veiksmų; 201 katalogų / operacinių dokumentų kūrimui; 204 logout, archyvavimui / pašalinimui ir pranešimo perskaitymui; 400 netinkamas JSON / body / query; 401 netinkamas JWT; 403 nepakankamos rolės; 404 neprieinamas / nerastas objektas; 409 konfliktas ar neleistina būsena; 415 netinkamas Content-Type; 422 verslo taisyklės; 429 auth limit; 503 nepasiekiama analitika. Klaidos – `application/problem+json` su status/title, validacijos atveju papildomai errors. Taip pat struktūrizuojami tušti 401/403/404 ir native body-binding klaidos. Visos API operacijos Swagger turi sėkmės ir klaidų schemas, sugeneruotas iš `Dtos/Responses.cs` per `ApiResponseOperationFilter`.
 
-Sąrašų puslapiavimas, kur numatytas: `page=1`, `pageSize=20`, ribos 1–1 000 000 ir 1–100. Ne visi sąrašai turi vienodus filtrus. Produkto, sandėlio, partnerio ir partijos sąrašuose yra paieškos / srities filtrai; workflow sąrašuose – statusas. Nėra universalaus sort parametro. Filtrų tikslios signatūros pateiktos susietuose endpoint failuose.
+Sąrašai turi `{items,totalCount,page,pageSize}`; `page=1`, `pageSize=20`, ribos 1–1 000 000 ir 1–100. Produktai: search/status/productType; sandėliai: search/status; partneriai: search/status/partnerType; partijos: search/productId/warehouseId/status (Approved/Defective/Blocked); siuntos: status/search/productId/warehouseId/recipientId; gamyba: status/search/productId; incidentai: Open/Closed. Batch warehouse filtras reiškia balansą tame sandėlyje, net jei dabartinis kiekis nulinis. Nėra universalaus sort parametro; rikiavimas stabilus pagal lauką ir UUID.
+
+Vieši kiekiai visur pateikiami normaliuose vienetuose, pvz. `quantity:7`, `availableQuantity:3`, `blockedChange:-2`; nėra vidinių `*Micros` laukų, net null. JSON analitikos skaitikliai yra skaičiai, ne ClickHouse UInt64 eilutės. `tenantKey`, lock / lease / hash / dedup raktai ir graphVersion negrąžinami. Tai galioja list, detail ir cache atsakymams.
+
+Narystės `roles` rinkinys yra autoritetingas, teisės sudedamos. Legacy `role` laukas išlieka kaip prioritetinės rolės santrauka; JWT rolių nefiksuoja. `role` arba `roles` priimami kvietime ir rolių PATCH, bet ne abu kartu. `roles` turi turėti 1–7 skirtingas ne Owner roles. Owner negalima suteikti / pašalinti šiuo endpointu. Senos vienos rolės narystės migruojamos automatiškai; pašalinta narystė netenka visų įmonės teisių net su dar galiojančiu JWT.
 
 ## Maršrutai
 
@@ -168,8 +172,8 @@ Nėra specifikacijoje galimų alternatyvių `/company`, `/traceability/batches/.
 | Production complete | destinationWarehouseId, outputBatchCode, consumptions: [{batchId,warehouseId,quantity}] |
 | Shipment POST | warehouseId, recipientId, lines: [{batchId,quantity}] |
 | QualityIncident / Recall POST | batchId, reason |
-| Invitation POST | email, role |
-| Member roles PATCH | role (viena reikšmė, nepaisant kelio daugiskaitos) |
+| Invitation POST | email ir roles: ["WarehouseWorker","ProductionWorker"]; legacy role: "Viewer" taip pat priimamas |
+| Member roles PATCH | roles: ["WarehouseWorker","ProductionWorker"] pakeičia visą rinkinį; legacy role: "Viewer" priimamas |
 | StockTransfer POST | sourceWarehouseId, destinationWarehouseId, batchId, quantity |
 | Recall action POST | type, notes |
 | Recall action PATCH | status, notes |
@@ -213,7 +217,11 @@ Pavyzdžio placeholderiai nėra validūs UUID: pakeisti realiais. Priėmimas pir
 
 ### Partnerio ryšys
 
-Siuntėjas turi turėti dispatched/delivered eilutę, gavėjas – confirmed priėmimo eilutę. Gavėjo receiptLine UUID perduodamas tarp partnerių atskirai; endpointas jo automatiškai nesuranda. Gavėjas tvirtina link. Kiekis ir vienetas turi sutapti, sourceBatchCode turi sutapti su siuntėjo batchCode neatsižvelgiant į raidžių dydį. Link apima pilnas eilutes; nėra dalinių paskirstymų ar reject/cancel API.
+Siuntėjas turi turėti dispatched/delivered eilutę, gavėjas – confirmed priėmimo eilutę. Gavėjo receiptLine UUID perduodamas tarp partnerių atskirai; endpointas jo automatiškai nesuranda. Gavėjas tvirtina link. Kiekis ir vienetas turi sutapti, sourceBatchCode turi sutapti su siuntėjo batchCode neatsižvelgiant į raidžių dydį. Abi eilutės validuojamos prieš pasiūlymo rezervaciją; svetimos trečios įmonės receipt UUID grąžina 404. Link apima pilnas eilutes; nėra dalinių paskirstymų ar reject/cancel API.
+
+Partnerystės sąraše `generation` nurodo dabartinį sutikimą. Revoke visam laikui panaikina senų link skaitomumą. Naujas request/approve padidina generation, bet senų link neatgaivina; reikia naujo link ir gavėjo patvirtinimo. Senas link po revoke grąžina 404, jo approve po renewal – 409. Eilučių rezervacija atlaisvinama revoke metu, todėl naujas aiškus susiejimas gali naudoti tas pačias istorines eilutes. Pakartotas approve/revoke nekeičia updatedAt ir nesukuria audit/outbox dublio.
+
+Vėlyvas link tikrina jau žinomus upstream incidentus / gautus perspėjimus ir perduoda riziką toliau patvirtintais link. Pranešime yra tik gavėjo partija ir bendras rizikos tekstas, be svetimo privataus grafo / incidento UUID / dedupKey. Pakartotas tos pačios partijos / priežasties atviras incidentas grąžina tą patį incidentą, nedubliuodamas įvykių ar perspėjimų. Partnerio atsargos automatiškai neblokuojamos.
 
 ### Trace ir cache
 
@@ -227,7 +235,11 @@ Impact/upstream: `maxDepth=10`, `maxNodes=300`; maksimaliai 10 ir 1000. Atsakyme
 
 Gavimų raportas filtruoja konkrečias eilutes ir sumuoja tik sutampančių produktų kiekius, atskirai pagal vienetą. Siuntos / overview skaičiuoja dokumentą vieną kartą; kartu pateikti produktas ir tiekėjas turi sutapti toje pačioje eilutėje. Gamybos produkto filtras taikomas išvesties produktui. `supplierId` reiškia tiesioginio gavimo tiekėją, o ne gavėją ar numanomą tiekėją per visą gamybos kilmės grafą: gamybos partijai tiekėjas gali būti nežinomas. Tokie įvykiai į konkretų tiekėjo filtrą nepatenka. Senų įvykių trūkstama metadata neatkuriama spėjant.
 
-`GET C/analytics/export?report=receipts&from=...&to=...` grąžina CSV ir priima tuos pačius filtrus. JSON rezultatų riba 10 000, yra `truncated`; CSV šios ribos aiškiai neperduoda. Tuščio CSV antraštė dar nesutvarkyta. Trukmių raportai poruoja įvykius, patekusius į pasirinktą intervalą – tai nėra visų kada nors pradėtų procesų vidurkis. Kiekvienoje eilutėje papildomai pateikiamas `average_duration_seconds`, apskaičiuotas visoms sutapusioms poroms prieš rezultatų limitą. `eventType` filtras taikomas įvesties įvykiams, todėl palikus tik vieną poros tipą trukmės nebus.
+`GET C/analytics/export?report=receipts&from=...&to=...` grąžina UTF-8 CSV ir priima tuos pačius filtrus. Kolonų tvarka fiksuota pagal report, antraštė yra ir tuščiam rezultatui. Laukai cituojami, kabutės dubliuojamos, išsaugomi kableliai / CRLF / Unicode. Formules galintys pradėti = + - @ (ir po pradinių tarpų), taip pat pradinis tab / CR / LF neutralizuojami apostrofu.
+
+JSON turi `limit:10000` ir `truncated`; CSV turi `X-Export-Limit:10000`, `X-Export-Row-Count` ir `X-Export-Truncated:true|false`. Tiksliai 10 000 eilučių nėra nukirpimas; tikrinama papildoma 10 001-a eilutė. Tai ribotas eksportas, ne neribotas visos DB iškrovimas: esant true siaurinti filtrus / intervalą. Šie headers ir Content-Disposition matomi per CORS. Kiekvieno report kolonų tvarka apibrėžta `AnalyticsClient.Columns`; Swagger dokumentuoja CSV tipą ir ribos headers.
+
+Trukmių raportai poruoja įvykius, patekusius į pasirinktą intervalą – tai nėra visų kada nors pradėtų procesų vidurkis. `average_duration_seconds` apskaičiuojamas visoms sutapusioms poroms prieš limitą. `eventType` filtras taikomas įvesties įvykiams, todėl palikus tik vieną poros tipą trukmės nebus.
 
 `GET C/analytics/outbox` skirtas Owner/Admin būsenų skaičiams; rankinio worker pump / replay endpointo nėra. Raportai gali atsilikti nuo operacinių duomenų.
 

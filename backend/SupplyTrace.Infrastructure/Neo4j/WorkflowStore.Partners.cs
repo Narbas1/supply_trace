@@ -19,7 +19,7 @@ public sealed partial class WorkflowStore
             if((string)p["status"] is "Pending" or "Approved") throw new InventoryException(409,"An active request or partnership already exists.");
             await(await tx.RunAsync("""
                 MATCH (p:Partnership {pairKey:$pair}) SET p.senderCompanyId=$c,p.receiverCompanyId=$target,
-                    p.status='Pending',p.createdAt=datetime(),p.updatedAt=datetime()
+                    p.status='Pending',p.generation=coalesce(p.generation,0)+1,p.createdAt=datetime(),p.updatedAt=datetime()
                 """,new {pair,c,target=target.ToString()})).ConsumeAsync();
             await NotifyAsync(tx,target.ToString(),"PartnershipRequest","A company has requested a partnership.",(string)p["id"]);
             await OperationsDb.EventAsync(tx,c,uid,(string)p["id"],"partnership_requested",new {target});
@@ -49,16 +49,21 @@ public sealed partial class WorkflowStore
                 if(state!=next && state!="Pending") throw new InventoryException(409,"Request is not pending.");
             }
             else if(state is not ("Approved" or "Revoked")) throw new InventoryException(409,"Partnership is not approved.");
+            if(state==next) return new(){{"id",id.ToString()},{"status",next}};
             await(await tx.RunAsync("MATCH (p:Partnership {id:$id}) SET p.status=$next,p.updatedAt=datetime()",new {id=id.ToString(),next})).ConsumeAsync();
-            if (state != next)
-                await OperationsDb.EventAsync(tx,c,uid,id.ToString(),action == "approve" ? "partner_request_approved" : "partnership_"+action,new {id});
+            if(next=="Revoked")
+                await(await tx.RunAsync("""
+                    MATCH (l:TransferLink {partnershipId:$id}) WHERE l.status IN ['Pending','Confirmed']
+                    SET l.status='Revoked',l.revokedAt=datetime() REMOVE l.senderReservationKey,l.receiverReservationKey
+                    """,new {id=id.ToString()})).ConsumeAsync();
+            await OperationsDb.EventAsync(tx,c,uid,id.ToString(),action == "approve" ? "partner_request_approved" : "partnership_"+action,new {id,generation=p["generation"]});
             return new(){{"id",id.ToString()},{"status",next}};
         });
 
     public Task<Dictionary<string,object>> PartnershipsAsync(string uid,Guid cid,int page,int size,bool approvedOnly)
         => RunAsync<Dictionary<string,object>>(uid,cid,null,async(tx,c)=> await PageQueryAsync(tx,"""
             MATCH (p:Partnership) WHERE (p.senderCompanyId=$c OR p.receiverCompanyId=$c) AND ($approved=false OR p.status='Approved')
-            ""","p.updatedAt DESC,p.id","p {.id,.senderCompanyId,.receiverCompanyId,.status,createdAt:toString(p.createdAt),updatedAt:toString(p.updatedAt)}",
+            ""","p.updatedAt DESC,p.id","p {.id,.senderCompanyId,.receiverCompanyId,.status,.generation,createdAt:toString(p.createdAt),updatedAt:toString(p.updatedAt)}",
             new(){{"c",c},{"approved",approvedOnly}},page,size));
 
     public Task<Dictionary<string,object>> ProposeLinkAsync(string uid,Guid cid,Guid partnershipId,Guid senderLineId,Guid receiverLineId)
@@ -73,12 +78,23 @@ public sealed partial class WorkflowStore
                 """,new {c,line=senderLineId.ToString()})).ToListAsync();
             if(rows.Count==0) throw new InventoryException(404,"Dispatched shipment line not found.");
             var line=rows[0]["item"].As<Dictionary<string,object>>();var id=Guid.NewGuid().ToString();
+            // Do not reserve arbitrary foreign receipt IDs before checking the intended receiver's ownership.
+            var receipts=await(await tx.RunAsync("""
+                MATCH (:GoodsReceipt {companyId:$target,status:'Confirmed'})-[:HAS_LINE]->(r:GoodsReceiptLine {id:$rid,companyId:$target})
+                RETURN properties(r) AS item
+                """,new {target,rid=receiverLineId.ToString()})).ToListAsync();
+            if(receipts.Count==0)throw new InventoryException(404,"Confirmed receipt line not found.");
+            var receipt=receipts[0]["item"].As<Dictionary<string,object>>();
+            if(Convert.ToInt64(receipt["quantityMicros"])!=Convert.ToInt64(line["quantityMicros"]) || (string)receipt["unit"]!=(string)line["unit"] ||
+                !string.Equals((string)receipt["sourceBatchCode"],rows[0]["code"].As<string>(),StringComparison.OrdinalIgnoreCase))
+                throw new InventoryException(422,"Quantity, unit and supplier batch reference must agree on both sides.");
             await(await tx.RunAsync("""
                 CREATE (:TransferLink {id:$id,partnershipId:$pid,senderCompanyId:$c,receiverCompanyId:$target,
                     senderLineId:$sender,receiverLineId:$receiver,senderBatchId:$batch,batchCode:$code,
+                    senderReservationKey:$sender,receiverReservationKey:$receiver,partnershipGeneration:$generation,
                     quantityMicros:$q,unit:$unit,status:'Pending',createdAt:datetime()})
                 """,new {id,pid=partnershipId.ToString(),c,target,sender=senderLineId.ToString(),receiver=receiverLineId.ToString(),
-                    batch=line["batchId"],code=rows[0]["code"].As<string>(),q=line["quantityMicros"],unit=line["unit"]})).ConsumeAsync();
+                    batch=line["batchId"],code=rows[0]["code"].As<string>(),q=line["quantityMicros"],unit=line["unit"],generation=p["generation"]})).ConsumeAsync();
             await NotifyAsync(tx,target,"TransferProposal","A partner proposed a receipt/shipment link.",id);
             return new(){{"id",id},{"status","Pending"}};
         });
@@ -93,6 +109,8 @@ public sealed partial class WorkflowStore
             var link=rows[0]["item"].As<Dictionary<string,object>>();
             var p=await PartnershipAsync(tx,c,(string)link["partnershipId"],true);
             if((string)p["status"]!="Approved") throw new InventoryException(409,"Partnership is not approved.");
+            if((string)link["status"]=="Revoked" || Convert.ToInt64(link["partnershipGeneration"])!=Convert.ToInt64(p["generation"]))
+                throw new InventoryException(409,"Transfer consent has been revoked; propose a new link.");
             if((string)link["status"]=="Confirmed") return await LinkCoreAsync(tx,c,linkId.ToString());
             var receipt=await(await tx.RunAsync("""
                 MATCH (:GoodsReceipt {companyId:$c,status:'Confirmed'})-[:HAS_LINE]->(r:GoodsReceiptLine {id:$rid,companyId:$c})
@@ -107,8 +125,10 @@ public sealed partial class WorkflowStore
                 MATCH (l:TransferLink {id:$id}) SET l.status='Confirmed',l.receiverBatchId=$batch,l.confirmedAt=datetime()
                 """,new {id=linkId.ToString(),batch=(string)r["batchId"]})).ConsumeAsync();
             await OperationsDb.EventAsync(tx,c,uid,linkId.ToString(),"transfer_link_confirmed",new {linkId});
-            var sender=await OperationsDb.NodeAsync(tx,(string)link["senderCompanyId"],(string)link["senderBatchId"],"Batch");
-            if((string)sender["qualityStatus"]!="Approved") await NotifyAsync(tx,c,"PartnerQualityWarning","A linked received batch is potentially affected by a partner quality issue.",(string)r["batchId"]);
+            // Replay active upstream risks from the sender, including risks received from its own partners.
+            foreach(var risk in await ActiveRisksAsync(tx,(string)link["senderCompanyId"],(string)link["senderBatchId"]))
+                await PropagateQualityAsync(tx,(string)link["senderCompanyId"],(string)link["senderBatchId"],
+                    (string)risk["riskId"],(string)risk["originCompanyId"],(string)risk["originBatchId"]);
             return await LinkCoreAsync(tx,c,linkId.ToString());
         });
 
@@ -116,7 +136,8 @@ public sealed partial class WorkflowStore
     {
         var rows=await(await tx.RunAsync("""
             MATCH (l:TransferLink {id:$id}),(p:Partnership {id:l.partnershipId,status:'Approved'})
-            WHERE l.senderCompanyId=$c OR l.receiverCompanyId=$c
+            WHERE (l.senderCompanyId=$c OR l.receiverCompanyId=$c) AND l.status IN ['Pending','Confirmed']
+                AND l.partnershipGeneration=p.generation
             RETURN l {.id,.partnershipId,.senderCompanyId,.receiverCompanyId,.batchCode,.unit,.status,
                 quantity:l.quantityMicros/1000000.0,createdAt:toString(l.createdAt),confirmedAt:toString(l.confirmedAt)} AS item
             """,new {c,id})).ToListAsync();
@@ -125,20 +146,49 @@ public sealed partial class WorkflowStore
     }
     public Task<Dictionary<string,object>> GetLinkAsync(string uid,Guid cid,Guid id)=>RunAsync<Dictionary<string,object>>(uid,cid,null,(tx,c)=>LinkCoreAsync(tx,c,id.ToString()));
 
-    private static async Task PropagateQualityAsync(IAsyncQueryRunner tx,string rootCompany,string batchId,string incidentId)
+    private static async Task<List<Dictionary<string,object>>> ActiveRisksAsync(IAsyncQueryRunner tx,string company,string batchId)
     {
+        var upstream=await TraceCoreAsync(tx,company,batchId,true,10,1000);
+        if((bool)upstream["truncated"])throw new InventoryException(409,"Upstream risk graph exceeds safety limits.");
+        var ids=((List<Dictionary<string,object>>)upstream["impactedBatches"]).Select(b=>(string)b["id"]).Prepend(batchId).ToList();
+        var risks=await(await tx.RunAsync("""
+            MATCH (i:QualityIncident {companyId:$company,status:'Open'}) WHERE i.batchId IN $ids
+            RETURN {riskId:i.id,originCompanyId:$company,originBatchId:i.batchId} AS item
+            UNION
+            MATCH (e:QualityExposure {companyId:$company}) WHERE e.batchId IN $ids AND
+                (EXISTS { MATCH (:QualityIncident {id:e.riskId,status:'Open'}) } OR
+                 EXISTS { MATCH (b:Batch {id:e.originBatchId,companyId:e.originCompanyId}) WHERE b.qualityStatus IN ['Defective','Blocked'] })
+            RETURN e {.riskId,.originCompanyId,.originBatchId} AS item
+            """,new {company,ids})).ToListAsync(r=>r["item"].As<Dictionary<string,object>>());
+        if(risks.Count==0)
+        {
+            var batch=await OperationsDb.NodeAsync(tx,company,batchId,"Batch");
+            if((string)batch["qualityStatus"]!="Approved") risks.Add(new(){{"riskId","status:"+batchId},{"originCompanyId",company},{"originBatchId",batchId}});
+        }
+        return risks.DistinctBy(r=>(string)r["riskId"]).ToList();
+    }
+
+    private static async Task PropagateQualityAsync(IAsyncQueryRunner tx,string rootCompany,string batchId,string incidentId,
+        string? originCompany=null,string? originBatch=null)
+    {
+        originCompany??=rootCompany;originBatch??=batchId;
         var pending=new Queue<(string Company,string Batch)>();pending.Enqueue((rootCompany,batchId));
         var seen=new HashSet<string>();
         while(pending.Count>0)
         {
             var current=pending.Dequeue();if(!seen.Add(current.Company+current.Batch))continue;
             if(seen.Count>1000)throw new InventoryException(409,"Partner alert chain exceeds safety limits.");
+            await(await tx.RunAsync("""
+                MERGE (e:QualityExposure {tenantKey:$c+':'+$risk+':'+$batch})
+                ON CREATE SET e.companyId=$c,e.batchId=$batch,e.riskId=$risk,e.originCompanyId=$originCompany,
+                    e.originBatchId=$originBatch,e.createdAt=datetime()
+                """,new {c=current.Company,batch=current.Batch,risk=incidentId,originCompany,originBatch})).ConsumeAsync();
             var impact=await TraceCoreAsync(tx,current.Company,current.Batch,false,10,1000);
             if((bool)impact["truncated"])throw new InventoryException(409,"Partner impact graph exceeds safety limits.");
             var ids=((List<Dictionary<string,object>>)impact["impactedBatches"]).Select(n=>(string)n["id"]).Prepend(current.Batch).ToList();
             var links=await(await tx.RunAsync("""
                 MATCH (l:TransferLink {senderCompanyId:$c,status:'Confirmed'}),(p:Partnership {id:l.partnershipId,status:'Approved'})
-                WHERE l.senderBatchId IN $ids RETURN properties(l) AS item
+                WHERE l.senderBatchId IN $ids AND l.partnershipGeneration=p.generation RETURN properties(l) AS item
                 """,new {c=current.Company,ids})).ToListAsync(r=>r["item"].As<Dictionary<string,object>>());
             foreach(var l in links)
             {

@@ -77,9 +77,9 @@ public sealed class AuthStore(IDriver driver, IOptions<Neo4jOptions> options)
         await using var session = Session();
         var rows = await session.ExecuteReadAsync(async tx => await (await tx.RunAsync("""
             MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(:Company {id:$companyId})
-            RETURN m.role AS role
+            RETURN coalesce(m.roles,[m.role]) AS roles
             """, new { userId, companyId = companyId.ToString() })).ToListAsync());
-        return rows.Count == 0 ? null : rows[0]["role"].As<string>();
+        return rows.Count == 0 ? null : WorkflowStore.Roles.FirstOrDefault(rows[0]["roles"].As<List<string>>().Contains);
     }
 
     public async Task<List<Dictionary<string, object>>> GetCompaniesAsync(string userId)
@@ -87,7 +87,7 @@ public sealed class AuthStore(IDriver driver, IOptions<Neo4jOptions> options)
         await using var session = Session();
         return await session.ExecuteReadAsync(async tx => await (await tx.RunAsync("""
             MATCH (:User {id:$userId})-[m:MEMBER_OF {active:true}]->(c:Company)
-            RETURN c { .id, .name, role:m.role } AS item ORDER BY c.name, c.id
+            RETURN c { .id, .name, role:m.role,roles:coalesce(m.roles,[m.role]) } AS item ORDER BY c.name, c.id
             """, new { userId })).ToListAsync(r => r["item"].As<Dictionary<string, object>>()));
     }
 }

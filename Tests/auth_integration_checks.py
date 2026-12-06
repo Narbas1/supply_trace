@@ -159,6 +159,8 @@ def main():
             check_analytics_recalls(call, token, token2)
             from upgrade_checks import check_upgrade
             check_upgrade(call, token)
+            from extended_checks import check_extended
+            check_extended(call, token, token2)
 
             assert call('/api/v1/auth/logout', {}, token)[0] == 204
             assert call('/api/v1/auth/me', token=token)[0] == 401

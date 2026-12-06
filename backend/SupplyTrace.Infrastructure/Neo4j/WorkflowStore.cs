@@ -22,12 +22,12 @@ public sealed partial class WorkflowStore(IDriver driver, IOptions<Neo4jOptions>
             await (await session.RunAsync(statement)).ConsumeAsync();
     }
 
-    private async Task<T> RunAsync<T>(string uid, Guid companyId, string[]? roles, Func<IAsyncQueryRunner, string, Task<T>> action)
+    private async Task<T> RunAsync<T>(string uid, Guid companyId, string[]? roles, Func<IAsyncQueryRunner, string, Task<T>> action, bool readOnly = false)
     {
         var cid = companyId.ToString();
         await using var session = Session();
-        async Task<T> Execute(IAsyncQueryRunner tx) { await OperationsDb.AuthorizeAsync(tx, uid, cid, roles); return await action(tx, cid); }
-        try { return roles is null ? await session.ExecuteReadAsync(tx => Execute(tx)) : await session.ExecuteWriteAsync(tx => Execute(tx)); }
+        async Task<T> Execute(IAsyncQueryRunner tx) { await OperationsDb.AuthorizeAsync(tx, uid, cid, roles, !readOnly); return await action(tx, cid); }
+        try { return roles is null || readOnly ? await session.ExecuteReadAsync(tx => Execute(tx)) : await session.ExecuteWriteAsync(tx => Execute(tx)); }
         catch (ClientException ex) when (ex.Code == "Neo.ClientError.Schema.ConstraintValidationFailed")
         { throw new InventoryException(409, "A unique business key (for example batch code) already exists. The operation was rolled back."); }
     }
@@ -59,11 +59,23 @@ public sealed partial class WorkflowStore(IDriver driver, IOptions<Neo4jOptions>
 
     private static string Label(string kind) => kind switch { "production" => "ProductionOrder", "shipments" => "Shipment", "incidents" => "QualityIncident", _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
 
-    public Task<Dictionary<string, object>> ListAsync(string uid, Guid cid, string kind, int page, int pageSize, string? status)
+    public Task<Dictionary<string, object>> ListAsync(string uid, Guid cid, string kind, int page, int pageSize, string? status,
+        string? search=null,Guid? productId=null,Guid? warehouseId=null,Guid? recipientId=null)
         => RunAsync(uid, cid, null, async (tx, c) =>
         {
             var label = Label(kind);
-            var match = $"MATCH (n:{label} {{companyId:$c}}) WHERE ($status IS NULL OR n.status=$status)";
+            var match = $$"""
+                MATCH (n:{{label}} {companyId:$c}) WHERE ($status IS NULL OR n.status=$status)
+                  AND ($warehouse IS NULL OR n.warehouseId=$warehouse)
+                  AND ($recipient IS NULL OR n.recipientId=$recipient)
+                  AND ($product IS NULL OR n.productId=$product OR EXISTS {
+                    MATCH (n)-[:HAS_LINE]->(l {companyId:$c,productId:$product}) } OR EXISTS {
+                    MATCH (b:Batch {id:n.batchId,companyId:$c,productId:$product}) })
+                  AND ($search IS NULL OR toLower(coalesce(n.recipientName,'')) CONTAINS toLower($search)
+                    OR toLower(n.id) CONTAINS toLower($search) OR toLower(coalesce(n.reason,'')) CONTAINS toLower($search)
+                    OR EXISTS { MATCH (n)-[:HAS_LINE]->(:ShipmentLine {companyId:$c})-[:FOR_BATCH]->(b:Batch {companyId:$c})
+                        WHERE toLower(b.batchCode) CONTAINS toLower($search) })
+                """;
             var rows = await (await tx.RunAsync($$"""
                 CALL { {{match}} RETURN count(n) AS total }
                 CALL { {{match}} WITH n ORDER BY n.createdAt DESC, n.id SKIP $skip LIMIT $pageSize
@@ -71,7 +83,7 @@ public sealed partial class WorkflowStore(IDriver driver, IOptions<Neo4jOptions>
                         createdAt:toString(n.createdAt), updatedAt:toString(n.updatedAt), completedAt:toString(n.completedAt),
                         dispatchedAt:toString(n.dispatchedAt), deliveredAt:toString(n.deliveredAt)}) AS items }
                 RETURN {items:items, totalCount:total, page:$page, pageSize:$pageSize} AS item
-                """, new { c, status, page, pageSize, skip = (page - 1) * pageSize })).ToListAsync();
+                """, new { c, status,search,product=productId?.ToString(),warehouse=warehouseId?.ToString(),recipient=recipientId?.ToString(),page, pageSize, skip = (page - 1) * pageSize })).ToListAsync();
             return rows[0]["item"].As<Dictionary<string, object>>();
         });
 

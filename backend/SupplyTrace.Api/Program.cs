@@ -20,9 +20,12 @@ builder.Services.AddSingleton<QueryCache>();
 builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddSingleton<AnalyticsClient>();
 builder.Services.AddHostedService<AnalyticsWorker>();
-builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>()??["http://localhost:5173"]).AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>()??["http://localhost:5173"]).AllowAnyHeader().AllowAnyMethod()
+    .WithExposedHeaders("X-Cache","X-Export-Limit","X-Export-Truncated","X-Export-Row-Count","Content-Disposition")));
 builder.Services.AddSupplyTraceAuthentication(builder.Configuration);
 builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options=>options.SerializerOptions.Converters.Add(new PublicDictionaryConverter()));
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options=>options.ThrowOnBadRequest=true);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -35,6 +38,7 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Įklijuokite prisijungimo metu gautą accessToken be Bearer prefikso."
     });
     options.OperationFilter<SupplyTrace.Api.Configuration.JwtSecurityOperationFilter>();
+    options.OperationFilter<SupplyTrace.Api.Configuration.ApiResponseOperationFilter>();
 });
 builder.Services.AddRateLimiter(options =>
 {
@@ -55,7 +59,13 @@ app.Use(async(context,next)=>
     catch(InventoryException ex){await Results.Problem(statusCode:ex.StatusCode,title:ex.Message).ExecuteAsync(context);}
     catch(AnalyticsUnavailableException ex){await Results.Problem(statusCode:503,title:ex.Message).ExecuteAsync(context);}
     catch(ArgumentException ex){await Results.Problem(statusCode:400,title:ex.Message).ExecuteAsync(context);}
+    catch(BadHttpRequestException ex){await Results.Problem(statusCode:ex.StatusCode,
+        title:ex.StatusCode==415?"Content-Type must be application/json.":"Malformed request body or parameters.").ExecuteAsync(context);}
+    catch(Neo4j.Driver.ClientException ex) when(ex.Code=="Neo.ClientError.Schema.ConstraintValidationFailed")
+    {await Results.Problem(statusCode:409,title:"A unique business key already exists.").ExecuteAsync(context);}
 });
+app.UseStatusCodePages(async context=>await Results.Problem(statusCode:context.HttpContext.Response.StatusCode,
+    title:Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(context.HttpContext.Response.StatusCode)).ExecuteAsync(context.HttpContext));
 app.UseCors();
 if (app.Environment.IsDevelopment())
 {
