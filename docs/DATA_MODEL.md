@@ -1,0 +1,88 @@
+# Duomenų modelis ir būsenos
+
+Neo4j yra pirminė operacinė saugykla. Toliau pateiktas esminių esybių ir ryšių žemėlapis, ne kiekvienos savybės formalioji schema. Tikslūs apribojimai – [Cypher migracijose](../database/neo4j/migrations/); rašymo taisyklės – [saugyklose](../backend/SupplyTrace.Infrastructure/Neo4j/).
+
+| Mazgas | Esminiai duomenys ir paskirtis |
+| --- | --- |
+| User | id, email, normalizedEmail, name, passwordHash |
+| AuthSession | id, user, galiojimas ir atšaukimas |
+| Company | id, name, kontaktai, graphVersion |
+| Warehouse | id, companyId, name, address, Active/Archived |
+| Product | id, companyId, tenantKey, sku, name, productType, unit, status |
+| ExternalPartner | id, companyId, name, partnerType, kontaktai, status |
+| GoodsReceipt / GoodsReceiptLine | Sandėlis, tiekėjas, receivedAt, eilutės, kiekiai ir partijų kodai |
+| Batch | id, companyId, tenantKey, batchCode, sourceBatchCode, produkto ir kokybės būsena |
+| StockBalance | Įmonės / sandėlio / partijos raktas, availableMicros, blockedMicros |
+| StockMovement | Likučio pokytis, šaltinis ir partija; operacijų ledger |
+| BomVersion / BomLine | Produkto BOM versija, komponentai, kiekiai ir vienetų snapshot |
+| ProductionOrder | Gaminys, BOM, kiekis, būsena ir rezultatas |
+| Shipment / ShipmentLine | Sandėlis, gavėjas, partijos, kiekiai, statusas, laiko žymos |
+| QualityIncident | Šakninė partija, priežastis, būsena |
+| Invitation | Įmonė, normalizedEmail, role, tokenHash, galiojimas ir statusas |
+| StockTransfer | Ta pati partija, source/destination sandėliai, kiekis, statusas |
+| RecallCase / RecallAction | Poveikio snapshot, užduotys, jų būsenos ir pastabos |
+| Partnership | Įmonių pora, unikalus pairKey, statusas |
+| TransferLink | Partnerystė, senderLineId, receiverLineId, dalijimosi būsena |
+| Notification / NotificationRead | Pranešimas vartotojui / įmonei, dedup ir individualus perskaitymas |
+| AuditEntry | Veikėjas, įmonė, operacija, objektas ir laikas |
+| OutboxEvent | Stabilus event ID, tipas, payload, siuntimo būsena, attempts ir lease |
+
+## Ryšių esmė
+
+```mermaid
+flowchart LR
+    User -->|MEMBER_OF role/active| Company
+    Company -->|HAS_WAREHOUSE| Warehouse
+    Company -->|HAS_GOODS_RECEIPT| Receipt[GoodsReceipt]
+    Receipt -->|HAS_LINE| Line[GoodsReceiptLine]
+    Line -->|RECEIVED_BATCH| Batch
+    Batch -->|OF_PRODUCT| Product
+    Warehouse -->|HAS_BALANCE| Balance[StockBalance]
+    Balance -->|FOR_BATCH| Batch
+    Output[Pagaminta Batch] -->|DERIVED_FROM| Input[Sunaudota Batch]
+    Production[ProductionOrder] -->|PRODUCED| Output
+    Production -->|CONSUMED| Input
+```
+
+Receipt taip pat RECEIVED_AT susietas su Warehouse, SUPPLIED_BY su ExternalPartner; eilutė FOR_PRODUCT su Product. ShipmentLine FOR_BATCH nurodo siunčiamą partiją. Incidentas ir RecallCase AFFECTS nurodo paveiktas partijas. Nurodyti ryšiai negarantuoja visų taisyklių savaime: teises, įmonės atitiktį, kiekius ir būsenų perėjimus tikrina programa.
+
+ExternalPartner yra privatus tiekėjo / kliento įrašas. Partnership yra sutikimas tarp dviejų registruotų Company. Tai skirtingi objektai. TransferLink jungia siuntos ir priėmimo eilutes; nėra viešas ryšys, leidžiantis naršyti visą svetimą grafą.
+
+## Raktai ir kiekiai
+
+- IDs – UUID. Unikalumo apribojimas savaime nereikalauja, kad kiekvienas mazgas turėtų tą lauką.
+- Produkto tenantKey: `companyId:normalizedSKU`; archyvuotas SKU lieka rezervuotas.
+- Partijos tenantKey: `companyId:normalizedBatchCode`; tiekėjo sourceBatchCode gali kartotis.
+- Likučio raktas: `companyId:warehouseId:batchId`.
+- Kiekiai saugomi `long` mikrovienetais, mastelis **1 000 000**. Viešas kiekis turi būti teigiamas, iki 1e9, iki 6 dešimtainių vietų; `pcs` – sveikas.
+- Vienetai: `pcs`, `kg`, `g`, `l`, `ml`, `m`. Automatinio vienetų konvertavimo nėra.
+- Produktų tipai: RawMaterial, Component, FinishedProduct. Partnerių tipai: Supplier, Customer, Both.
+- Produkto vieneto neleidžiama keisti po operacinių / BOM nuorodų atsiradimo.
+- TransferLink unikaliai rezervuoja abi eilutes; daliniai daugelio eilučių atitikmenys nepalaikomi.
+
+## Būsenų perėjimai
+
+| Objektas | Perėjimai / svarbi reikšmė |
+| --- | --- |
+| Priėmimas | Draft → Confirmed; nėra edit/cancel API |
+| Pervežimas | Draft → Confirmed; nėra edit/cancel API |
+| Gamyba | Draft → Completed arba Cancelled |
+| Siunta | Draft → Dispatched → Delivered; tik Draft galima Cancelled |
+| Partijos kokybė | Approved, Defective, Blocked; incidentas ir blokavimas atskiri veiksmai |
+| Incidentas | Atviras → Closed; uždarymas savaime negrąžina likučių |
+| Recall | Open → InProgress → Resolved; negalima resolve su Pending užduotimis |
+| RecallAction | Pending, Completed, Cancelled; tai registruojama užduotis, ne automatinė komanda |
+| Partnership | Pending → Approved / Rejected; Approved → Revoked; galima prašyti iš naujo |
+| Outbox | Pending → Processing → Delivered; klaida / lease expiry leidžia retry |
+
+Patvirtinimas sukuria teigiamą ledger ir likutį. Gamyba nurašo įvestis ir sukuria išvestį; siuntos dispatch nurašo, deliver antrą kartą nenurašo. Block-impact perkelia available į blocked, o unblock – atgal tik jei nėra draudžiančių incidentų / recall. Recall veiksmas `DisposeBatch` ar `NotifyPartner` savaime neatlieka fizinio nurašymo ar išsiuntimo.
+
+## Grafo ribos
+
+Upstream/downstream numatytos ribos: depth 10, nodes 300; maksimaliai depth 10 ir nodes 1000, briaunų limitas 4000. Root įtraukiamas. `truncated=true` reiškia nepilną rezultatą. Blokavimas perskaičiuoja poveikį transakcijoje ir atsisako vykdyti nepilną analizę (409). Sumaišius įvestis poveikis konservatyviai taikomas visai išvesties partijai. Skirtingų produktų ar vienetų kiekiai nėra prasmingai sumuojami tarpusavyje.
+
+## Schemos failai
+
+001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications ir papildomi indeksai. Visi paleidžiami automatiškai, ne tik 002–006.
+
+ClickHouse `001_events.sql` kuria analitinių įvykių ReplacingMergeTree lentelę: event/company UUID, event_type, UTC laikas, entity/actor/supplier/product, quantity_micros, unit, metadata_json. Mėnesiniai partitions, rikiavimas company/event ID. Raportai naudoja FINAL. Tai atskira analitinė projekcija, ne operacinių atsargų tiesos šaltinis.
