@@ -4,3 +4,6 @@
 **/__pycache__
 .env
 frontend/node_modules
+.local
+**/appsettings.Local.json
+**/compose.env

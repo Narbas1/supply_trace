@@ -12,7 +12,7 @@ def raw(path, token=None, body=None, method=None, content_type='application/json
     headers = {'Content-Type': content_type}
     if token:
         headers['Authorization'] = 'Bearer ' + token
-    request = urllib.request.Request('http://localhost:5099' + path, headers=headers,
+    request = urllib.request.Request(os.getenv('TEST_API_BASE','http://127.0.0.1:5099').rstrip('/') + path, headers=headers,
         data=None if body is None else body if isinstance(body, bytes) else json.dumps(body).encode(), method=method)
     try:
         response = urllib.request.urlopen(request, timeout=30)

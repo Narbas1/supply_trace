@@ -1,6 +1,10 @@
 # Siūlomas demonstracijos scenarijus
 
-Tai rankinio pristatymo planas, o ne jau sėkmingai atlikto dabartinės versijos testo protokolas. Atkuriamo seed dar nėra. Pirmiausia atlikti [P0 patikrinimus](BACKLOG.md), naudoti atskirus demonstracinius duomenis ir veikiančias tris DB.
+Atkuriamas demo jau patikrintas: paleisti Docker Desktop ir `python scripts/demo.py`. Swagger `http://127.0.0.1:8500/swagger`, naudotojai `.local/demo/accounts.json`, realūs scenarijaus UUID ir santrauka `.local/demo/seed-manifest.json`. Pakartojimas neprideda duomenų; sustabdymas `python scripts/demo.py --stop`. Išsamiau [SETUP](SETUP.md).
+
+Paruoštame scenarijuje ChipFactory → TechLT → ComputerPro turi suderintas partnerystes / link, gamybą ir siuntas. TechLT lieka 60 blokuotų PC (40 + 20 per du sandėlius), ComputerPro gavo 40 PC ir perspėjimą; partnerio stock automatiškai neblokuojamas. Parodyti A defektą, B recall / Pending užduotį ir kiekvieno vartotojo ribotą matomumą. 3000 istorinių įvykių analitikai rodoma su `includeSynthetic=true`; be šio filtro matomos tik realios operacijos.
+
+Toliau – pasirinktinis rankinis planas naujai tuščiai įmonei. Jis nėra automatinio testo protokolas; patikrinimo rezultatai – [TEST_PLAN](TEST_PLAN.md).
 
 1. Atidaryti Swagger, užregistruoti vartotoją, prisijungti ir įvesti Bearer token. Sukurti įmonę A; kūrėjas gauna Owner.
 2. Sukurti du sandėlius, Supplier/Both tiekėją, Customer/Both gavėją ir tris produktus: žaliavą, komponentą, gatavą gaminį. Visų kiekiai ir BOM turi naudoti suderinamus vienetus.

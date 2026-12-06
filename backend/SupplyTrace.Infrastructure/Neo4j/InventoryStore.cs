@@ -96,6 +96,7 @@ public sealed class InventoryStore(IDriver driver, IOptions<Neo4jOptions> option
                 CREATE (l)-[:FOR_PRODUCT]->(p)
                 """, new { cid, rid, warehouseId = warehouseId.ToString(), supplierId = supplierId.ToString(),
                     receivedAt = receivedAt.ToUniversalTime().ToString("O"), notes, userId, lines })).ConsumeAsync();
+            await OperationsDb.InvalidateAsync(tx,cid);
             return (await ReceiptAsync(tx, cid, rid))!;
         });
     }
@@ -179,6 +180,7 @@ public sealed class InventoryStore(IDriver driver, IOptions<Neo4jOptions> option
                         warehouseId:$warehouseId, supplierId:$supplierId, metadataJson:$metadataJson})
                     """, new { cid, rid, userId, warehouseId, supplierId = (string)receipt["supplierId"],
                         metadataJson = OperationsDb.EventMetadata(new { supplierId = receipt["supplierId"], warehouseId, lines }) })).ConsumeAsync();
+                await OperationsDb.InvalidateAsync(tx,cid);
                 return await ReceiptAsync(tx, cid, rid);
             });
         }

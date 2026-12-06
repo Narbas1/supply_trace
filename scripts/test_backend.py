@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--keep-services', action='store_true', help='Leave test database containers running for inspection')
+    parser.add_argument('--mode',choices=['all','host','container'],default='all',help='all verifies both API runtimes plus fault recovery')
     args = parser.parse_args()
     run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid.uuid4().hex[:8]
     project = 'supplytrace-test-' + run_id.lower()
@@ -46,6 +47,7 @@ def main():
                ClickHouse__Username='supplytrace', ClickHouse__Password=settings['CLICKHOUSE_PASSWORD'],
                ClickHouse__WorkerEnabled='true', TEST_EXPECT_REDIS='1', TEST_EXPECT_CLICKHOUSE='1',
                TEST_ISOLATED_DATABASE='1', TEST_NEO4J_HTTP=f'http://127.0.0.1:{ports["NEO4J_HTTP_PORT"]}',
+               TEST_COMPOSE_PROJECT=project,TEST_COMPOSE_ENV=str(env_file),TEST_EVIDENCE_DIR=str(evidence),
                PYTHONUNBUFFERED='1')
     env.pop('TEST_EXPECT_BYPASS', None)
     env.pop('TEST_CACHE_TTL_SECONDS', None)
@@ -54,7 +56,7 @@ def main():
     compose = ['docker', 'compose', '--ansi', 'never', '--progress', 'plain', '-f', str(ROOT / 'docker-compose.yml'),
                '--project-name', project, '--env-file', str(env_file)]
     result = {'startedAt': datetime.now(timezone.utc).isoformat(), 'project': project,
-              'ports': ports, 'status': 'FAIL', 'command': 'python scripts/test_backend.py',
+              'ports': ports, 'status': 'FAIL', 'command': 'python scripts/test_backend.py --mode '+args.mode,
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
               'workingTreeChanges': subprocess.check_output(['git', 'status', '--short'], cwd=ROOT, text=True).splitlines(),
               'images': ['neo4j:5.26.0-community', 'redis:7.4.2-alpine', 'clickhouse/clickhouse-server:25.8.4.13']}
@@ -75,10 +77,21 @@ def main():
         result['dotnet'] = subprocess.check_output(['dotnet', '--version'], text=True).strip()
         result['python'] = sys.version.split()[0]
         run(['dotnet', 'build', 'backend/SupplyTrace.Api', '--nologo'], 'build.log')
+        run(['dotnet','build','Tests/SupplyTrace.Checks','--nologo'],'build.log')
         for listener in reserved:
             listener.close()
-        run(compose + ['up', '-d', '--wait', '--wait-timeout', '180', 'neo4j', 'redis', 'clickhouse'], 'compose.log')
-        run([sys.executable, 'Tests/auth_integration_checks.py'], 'integration.log')
+        services=['neo4j','redis','clickhouse']+(['api'] if args.mode!='host' else [])
+        run(compose + ['up','--build','-d','--wait','--wait-timeout','180']+services,'compose.log')
+        if args.mode!='host':
+            env.update(TEST_EXTERNAL_API='1',TEST_API_BASE=f'http://127.0.0.1:{ports["API_PORT"]}',TEST_JWT_SIGNING_KEY=settings['JWT_SIGNING_KEY'])
+            run([sys.executable,'Tests/auth_integration_checks.py'],'container-integration.log')
+            run([sys.executable,'Tests/seed_checks.py'],'seed.log')
+            run(compose+['logs','--no-color','api'],'container-api.log',check=False)
+            run(compose+['stop','api'],'compose.log')
+        if args.mode!='container':
+            for name in ['TEST_EXTERNAL_API','TEST_API_BASE','TEST_JWT_SIGNING_KEY']:env.pop(name,None)
+            run([sys.executable, 'Tests/auth_integration_checks.py'], 'integration.log')
+            run([sys.executable,'Tests/reliability_checks.py'],'reliability.log')
         result['status'] = 'PASS'
     except Exception as error:
         result['error'] = str(error)
@@ -88,6 +101,7 @@ def main():
             listener.close()
         try:
             run(compose + ['ps'], 'compose.log', check=False)
+            if args.mode!='host':run(compose+['logs','--no-color','api'],'container-api.log',check=False)
             api_log = ROOT / 'backend/SupplyTrace.Api/obj/auth-integration.log'
             if api_log.exists():
                 (evidence / 'api.log').write_bytes(api_log.read_bytes())

@@ -8,8 +8,9 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | --- | --- |
 | Dabartinio API build, `dotnet build backend/SupplyTrace.Api --no-restore --nologo` | Šio audito metu sėkmingas: 0 warnings, 0 errors. DB veikimo nepatvirtina. |
 | Ankstesni bazinių modulių integraciniai paleidimai | Buvo patikrinti JWT, katalogai, priėmimas, gamyba, siuntos, trace, pakartojimai, likučių konkurencija ir Redis scenarijai. Tai ankstesnės būsenos įrodymai, ne naujausios versijos regresijos rezultatas. |
-| Ankstesnis Compose paruošimas | Image build ir DB paslaugų healthchecks buvo sėkmingi; API konteineris startavo. Pilnas HTTP scenarijus nepatvirtintas. |
-| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py` PASS: fresh Compose DB, host API, visa suite su Redis/ClickHouse, analitika / recall / legacy ir išplėsti partnerių / API / CSV / saugumo scenarijai. Versijos, laikas ir logų vieta – TEST_PLAN. |
+| API konteinerio patikrinimas | Pilna HTTP suite ir pakartojamas demo seed prieš tikrą Dockerized API – PASS. |
+| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py`, run `20261206T154433Z-2a0bbc31` PASS: fresh Compose API ir host API, visa suite, seed pakartojimas, realūs Redis / ClickHouse gedimai, worker crash / konkurencija / dead-letter ir migracijų checksum. Versijos, laikas ir logų vieta – TEST_PLAN. |
+| Demo ir CI | `python scripts/demo.py` paleistas ir pakartotas be duomenų dubliavimo. GitHub Actions workflow pridėtas; GitHub vykdymas įvyks po push / PR ir šiame audite nevykdytas. |
 | Ankstesnė klaida | Pradinis paleidimas aptiko lokalės veikiamą decimal Range validaciją; pataisyta invariantinė limitų / reikšmių interpretacija, pakartota suite PASS. |
 
 ## Modulių apžvalga
@@ -21,11 +22,11 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Narystės | Kelių rolių rinkinys, seno role formato palaikymas, kvietimų token hash, priėmimas ir pašalinimas; matrica / expiry / rotation PASS | Kvietimų el. laiškų siuntimas pasirinktinai |
 | Atsargos | Priėmimas, partijos, likučiai, judėjimų žurnalas, vienodi vieši kiekiai; pervežimų ir mišrios konkurencijos suite PASS | Didesnė apkrova |
 | Gamyba ir siuntos | BOM versijos, tikslus sunaudojimas, kilmė, išsiuntimas, pristatymas; konkurencijos / rollback suite PASS | Platesnė apkrova ir papildomi ribiniai scenarijai |
-| Atsekamumas | Upstream/downstream, poveikis likučiams ir siuntoms, blokavimas, Redis | Nukirpimo, didelio grafo ir duomenų apimties ribų testai |
+| Atsekamumas | Upstream/downstream, poveikis, blokavimas, Redis; 252 mazgų grafas, ribos ir nukirpimas patikrinti | Platesnė apkrova už patikrintos imties ribų |
 | Kokybė ir recalls | Incidentų dedup, snapshot, istorija, tikslūs perėjimų įvykiai, saugus release ir partnerių grandinė; suite PASS | Didesni rizikos grafai |
 | Partnerystės | Sutikimo generation, nuolatinis revoke, švieži link, A → B → C vėlyvi perspėjimai, ciklai / dedup ir privatumas; suite PASS | Didesnė apkrova |
-| Analitika | Outbox, payload v1, 7 raportai ir dashboard, filtrai, skaitiniai JSON skaitikliai, stabilus CSV su ribos headers; suite PASS | Replay/gedimų testai; frontend dar nėra |
-| Eksploatavimas | Compose, Dockerfile, secrets konfigūracija, healthchecks; izoliuotas fresh DB testų runner ir logai | CI, demo seed, API konteinerio pilnas HTTP scenarijus ir atkūrimo procedūros |
+| Analitika | Outbox, payload v1, 7 raportai / dashboard / CSV; lease recovery, retry, konkurencija, FINAL dedup ir DeadLetter / replay patikrinti; sintetinė istorija pagal nutylėjimą neįtraukiama | Frontend dar nėra |
+| Eksploatavimas | Compose / Dockerfile, pilna host ir konteinerio suite, pakartojamas demo seed, NuGet locks, migracijų checksum žurnalas, CI workflow ir logai | Viešas deployment, HA ir praktiškai patikrintas backup / restore – atskira produkcinė apimtis |
 | Frontend | Direktorijų vieta | Veikianti klientinė dalis neįgyvendinta |
 
 ## FR atitiktis
@@ -76,15 +77,15 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-40 | Recall veiksmų istorija | K | Nekintami HAS_CHANGE įrašai, teisingi įvykiai, no-op ir legacy baseline patikrinti |
 | FR-41 | Redis impact cache | K | Cache-aside |
 | FR-42 | Kitų agregacijų cache | K | Dashboard, upstream |
-| FR-43 | TTL / hit / miss / invalidacija | K | graphVersion raktai; HIT/MISS ir bazinė invalidacija praėjo; platesni gedimų / TTL režimai atskiri |
-| FR-44 | Outbox į ClickHouse | D | Realus delivery ir legacy payload patikrinti; gedimų / retry / replay scenarijai dar nepatvirtinti |
+| FR-43 | TTL / hit / miss / invalidacija | K | graphVersion, tikras TTL, operacijų invalidacija, no-op stabilumas ir Redis outage / fresh recovery patikrinti |
+| FR-44 | Outbox į ClickHouse | K | Delivery / legacy, ClickHouse gedimas, crash po INSERT, lease expiry, 2 worker, FINAL, DeadLetter izoliavimas ir autorizuotas replay patikrinti |
 | FR-45 | Analitiniai raportai | K | 7 tipai, product/supplier/eventType ir day/week/month; tikslūs skaičiai bei legacy payload patikrinti |
 | FR-46 | Analitinis dashboard | D | ClickHouse `/analytics/dashboard` API ir tikslūs skaičiai yra; frontend dar neįgyvendintas |
 | FR-47 | Filtrai ir puslapiavimas | K | Produktai, sandėliai, partijos, siuntos; papildyti warehouse / quality / product / recipient / search filtrai ir regresija |
 | FR-48 | API dokumentacija | K | Swagger response modeliai, puslapiai, analytics oneOf, CSV headers ir ProblemDetails; visų API operacijų schemos tikrinamos |
 | FR-49 | Validacija ir klaidos | K | 400 malformed / shape, 401/403/404, 409 būsenos, 415 media ir 422 verslo taisyklės; struktūrizuotų atsakymų regresija |
 | FR-50 | Auditas | K | Kritinės operacijos ir katalogų / įmonių create/update/archive; pakartotas archive nedubliuoja įrašo |
-| FR-51 | Compose, README, seed | D | Compose ir instrukcija yra; atkuriamo seed nėra |
+| FR-51 | Compose, README, seed | K | Vienos komandos demo, 3 įmonės / 6 naudotojai / 22 partijos, pakartojimas be dublikatų ir pilnas konteinerio HTTP scenarijus patikrinti |
 | FR-52 | Pranešimai | K | Globalūs / įmonės, perskaitymo žymėjimas; naujas kodas |
 | FR-53 | CSV | K | Stabilios antraštės, UTF-8 / quoting / formulės, autorizacija, aiškus 10000 limitas ir tikslus truncated; testuota ties 10000 ir 10001 |
 
@@ -92,4 +93,4 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 
 Backend ir API yra, frontend dar reikia. Neo4j atitinka operacinės nereliacinės DB reikalavimą; duomenų modelis apima daug esybių ir ryšių. Redis realiai naudojamas brangioms užklausoms. Git repozitorija yra. ClickHouse įvykių perdavimas ir raportų scenarijus patikrinti su tikromis DB; frontend demonstracijai dar reikia. Elasticsearch/OpenSearch/Solr nėra; abu alternatyvius reikalavimus įgyvendinti neprivaloma.
 
-Kitas darbas: [prioritetinis backlog](BACKLOG.md). Testų failų buvimas nėra jų sėkmingo vykdymo įrodymas.
+Sutarta universiteto backend apimtis užbaigta; [priėmimo ribos](BACKEND_ACCEPTANCE.md). Toliau – frontend ir pristatymas; pasirinktiniai darbai [backlog](BACKLOG.md). Testų failų buvimas nėra jų sėkmingo vykdymo įrodymas.

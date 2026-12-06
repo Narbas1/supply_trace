@@ -20,7 +20,10 @@ internal static class OperationsDb
     }
 
     public static async Task LockCompanyAsync(IAsyncQueryRunner tx, string cid)
-        => await (await tx.RunAsync("MATCH (c:Company {id:$cid}) SET c.graphVersion=coalesce(c.graphVersion,0)+1", new { cid })).ConsumeAsync();
+        => await (await tx.RunAsync("MATCH (c:Company {id:$cid}) SET c._operationLock=true REMOVE c._operationLock", new { cid })).ConsumeAsync();
+
+    public static async Task InvalidateAsync(IAsyncQueryRunner tx,string cid)
+        => await(await tx.RunAsync("MATCH (c:Company {id:$cid}) SET c.graphVersion=coalesce(c.graphVersion,0)+1",new {cid})).ConsumeAsync();
 
     public static async Task<Dictionary<string, object>> NodeAsync(IAsyncQueryRunner tx, string cid, string id, string label)
     {
@@ -45,11 +48,14 @@ internal static class OperationsDb
     { if (unit == "pcs" && quantity % InventoryStore.QuantityScale != 0) throw new InventoryException(422, "pcs quantities must be whole numbers."); }
 
     public static async Task EventAsync(IAsyncQueryRunner tx, string cid, string uid, string entityId, string action, object payload)
-        => await (await tx.RunAsync("""
+    {
+        if(action!="impact_analysis_requested")await InvalidateAsync(tx,cid);
+        await (await tx.RunAsync("""
             CREATE (:AuditEntry {id:randomUUID(), companyId:$cid, actorUserId:$uid, entityId:$entityId, action:$action, createdAt:datetime()})
             CREATE (:OutboxEvent {id:randomUUID(), companyId:$cid, actorUserId:$uid, entityId:$entityId, eventType:$action,
                 occurredAt:datetime(), status:'Pending', metadataJson:$json})
             """, new { cid, uid, entityId, action, json = EventMetadata(payload) })).ConsumeAsync();
+    }
 
     // New events always have an object payload. Readers retain support for legacy receipts (arrays).
     public static string EventMetadata(object payload)

@@ -111,6 +111,13 @@ public sealed partial class WorkflowStore
             if ((bool)result["truncated"]) throw new InventoryException(409, "Impact exceeds safety limits; no stock was blocked. Review the full graph first.");
             var affected = ((List<Dictionary<string, object>>)result["impactedBatches"]).Select(n => (string)n["id"])
                 .Prepend(batchId.ToString()).ToList();
+            var changes=await(await tx.RunAsync("""
+                MATCH (b:Batch {companyId:$c}) WHERE b.id IN $affected
+                RETURN count(CASE WHEN b.qualityStatus='Approved' OR EXISTS {
+                    MATCH (s:StockBalance {companyId:$c,batchId:b.id}) WHERE s.availableMicros>0 } THEN 1 END) AS count
+                """,new {c,affected})).ToListAsync();
+            if(changes[0]["count"].As<long>()==0)return new Dictionary<string,object>
+                {{"rootBatchId",batchId.ToString()},{"affectedBatchIds",affected},{"blockedBalances",0L}};
             var rows = await (await tx.RunAsync("""
                 MATCH (b:Batch {companyId:$c}) WHERE b.id IN $affected
                 SET b.qualityStatus=CASE WHEN b.qualityStatus='Defective' THEN 'Defective' ELSE 'Blocked' END

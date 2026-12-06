@@ -1,6 +1,6 @@
 # Kas dar liko
 
-Atnaujinta 2026-12-06 po backend 1–7 žingsnių. Pagrindas – tikras kodas ir [TEST_PLAN](TEST_PLAN.md) aprašyta integracija; PASS nereiškia visų galimų apkrovos / gedimų scenarijų aprėpties.
+Atnaujinta 2026-12-06 po backend 1–9 žingsnių. Sutarta universiteto backend apimtis įgyvendinta ir patikrinta. Priėmimas ir ribos – [BACKEND_ACCEPTANCE](BACKEND_ACCEPTANCE.md); įrodymai – [TEST_PLAN](TEST_PLAN.md).
 
 ## Užbaigti žingsniai
 
@@ -13,20 +13,18 @@ Atnaujinta 2026-12-06 po backend 1–7 žingsnių. Pagrindas – tikras kodas ir
 | 5. API kontraktas | Kelių rolių narystės su migracija ir seno role formato palaikymu, normalūs kiekiai, filtrai, audit CRUD, Swagger atsakymų modeliai ir ProblemDetails |
 | 6. CSV | Stabilios visų raportų antraštės, Unicode / kabučių / eilučių / formulių apsauga, aiškūs eksporto ribos ir nukirpimo headers |
 | 7. Saugumas ir transakcijos | Visų ne Owner rolių matrica, kritiniai perėjimai, narystės / kvietimo atšaukimas, privačių laukų patikros, lygiagretūs pervežimai ir gamyba / dispatch / transfer prieš tą patį likutį |
+| 8. Cache ir įvykių atsparumas | Redis / ClickHouse outage ir recovery, TTL / invalidacija / no-op, tikras worker crash po INSERT, lease expiry / restart, FINAL dedup, 2 worker, individualūs DeadLetter ir taisymo / replay kelias |
+| 9. Atkuriamumas | Pilna konteinerio ir host API suite, pakartojamas demo seed / launcher, sintetinės istorijos atskyrimas, NuGet lock failai, CI workflow, migracijų checksum / istorija ir patikrinimo logai |
 
-## Likę backend patikimumo ir atkuriamumo darbai
+## Papildomas production lygio grūdinimas (už sutartos kurso apimties)
 
 | Darbas | Užbaigimo kriterijus |
 | --- | --- |
-| Pilnas Compose API konteinerio scenarijus | Fresh DB + host API jau PASS; patikrinti tą patį HTTP scenarijų su konteinerizuotu API |
-| Outbox atsparumas | ClickHouse outage/recovery, worker restart po INSERT prieš Delivered, dubliuotas įvykis su FINAL, dviejų worker lease |
-| Netinkami outbox duomenys | Vienas netinkamas payload neužlaiko paketo neribotai; dead-letter ar aiški taisymo / replay procedūra |
-| Cache atsparumas ir efektyvumas | Gedimų / TTL režimai, invalidacija po kiekvieno svarbaus pakeitimo; write no-op vis dar gali pakelti graphVersion, nors admin GET jau naudoja read transakcijas |
-| Demo seed | Viena dokumentuota komanda sukuria 3 įmones, narius, BOM grandinę, partijas, siuntas, partnerystes, kokybės scenarijų ir sintetinius analitinius įvykius; saugus pakartojimas |
-| CI | Build, Swagger kontraktas ir visa suite su izoliuotomis DB kiekvienam pakeitimui; rezultatų archyvas |
-| Didesnė apimtis | Išmatuoti trace ribas, nepaginavusius impact priedus ir raportų limitus; dokumentuoti bandymo dydį / trukmę |
-| Migracijų valdymas | 007 / 008 ir visų migracijų pakartojimas patikrinti; bendras versijų / pritaikymo istorijos mechanizmas dar nesukurtas |
-| Backup / restore | Aprašytas ir praktiškai patikrintas Neo4j / ClickHouse atkūrimas; Redis atkuriamas iš užklausų |
+| Backup / restore | Automatizuotos atsarginės kopijos ir realus atkūrimo bandymas šiame darbe neatlikti; būtini prieš laikant sistemą production sprendimu |
+| Didelė apkrova | Patikrintas ribotas 252 mazgų grafas ir užrašyti MISS/HIT matavimai; didesnių duomenų / ilgo veikimo testai ir pajėgumų garantijos neįtraukti |
+| Viešas hosting / HA | Reverse proxy, TLS eksploatacija, observability, kelių instancijų rate limit ir incidentų procesai neįtraukti |
+
+CI konfigūracija pridėta, jos lokali komanda praėjo. GitHub-hosted run dar nebuvo paleistas šiame pokalbyje; workflow pasileis įkėlus commit / PR.
 
 ## Kiti sistemos komponentai ir apimties ribos
 

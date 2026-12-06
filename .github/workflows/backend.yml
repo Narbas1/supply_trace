@@ -1,0 +1,33 @@
+name: Backend checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Container and host suites, seed replay, outages and worker recovery
+        run: python scripts/test_backend.py
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-verification
+          if-no-files-found: warn
+          path: |
+            backend/SupplyTrace.Api/obj/integration/**/result.json
+            backend/SupplyTrace.Api/obj/integration/**/*.log
+            backend/SupplyTrace.Api/obj/integration/**/cache-metrics.json

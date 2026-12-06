@@ -9,3 +9,4 @@ public sealed record ActionStatusRequest([property:Required]string Status,[prope
 public sealed record NotesRequest([property:Required,StringLength(2000)]string Notes);
 public sealed record PartnershipRequest(Guid TargetCompanyId);
 public sealed record LinkRequest(Guid PartnershipId,Guid ShipmentLineId,Guid ReceiptLineId);
+public sealed record ReplayOutboxRequest(System.Text.Json.JsonElement? Metadata=null);

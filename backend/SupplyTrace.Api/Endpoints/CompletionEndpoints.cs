@@ -64,13 +64,15 @@ public static class CompletionEndpoints
         g.MapGet("/transfers/links/{id:guid}",async(Guid companyId,Guid id,WorkflowStore s,ClaimsPrincipal u)=>Results.Ok(await s.GetLinkAsync(Uid(u),companyId,id))).WithTags("Partnerships");
         g.MapGet("/notifications",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u,int page=1,int pageSize=20)=>Page(page,pageSize)?Results.Ok(await s.NotificationsAsync(Uid(u),page,pageSize,companyId)):BadPage()).WithTags("Notifications");
         g.MapGet("/audit-logs",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u,int page=1,int pageSize=20)=>Page(page,pageSize)?Results.Ok(await s.OperationalListAsync(Uid(u),companyId,"audit",page,pageSize)):BadPage()).WithTags("Audit");
-        g.MapGet("/analytics/{report}",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day")=>Results.Json(await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity))).WithTags("Analytics");
-        g.MapGet("/analytics/export",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,HttpContext http,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day")=>
+        g.MapGet("/analytics/{report}",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day",bool includeSynthetic=false)=>Results.Json(await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity,includeSynthetic))).WithTags("Analytics");
+        g.MapGet("/analytics/export",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,HttpContext http,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day",bool includeSynthetic=false)=>
         {
             _=AnalyticsClient.Columns(report);
-            var data=await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity);
+            var data=await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity,includeSynthetic);
             return AnalyticsCsv.Export(report,data,http);
         }).WithTags("Analytics");
         g.MapGet("/analytics/outbox",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u)=>Results.Ok(await s.OutboxStatusAsync(Uid(u),companyId))).WithTags("Analytics");
+        g.MapGet("/analytics/dead-letters",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u,int page=1,int pageSize=20)=>Page(page,pageSize)?Results.Ok(await s.DeadLettersAsync(Uid(u),companyId,page,pageSize)):BadPage()).WithTags("Analytics");
+        g.MapPost("/analytics/outbox/{id:guid}/replay",async(Guid companyId,Guid id,ReplayOutboxRequest r,WorkflowStore s,ClaimsPrincipal u)=>Results.Ok(await s.ReplayOutboxAsync(Uid(u),companyId,id,r.Metadata))).WithTags("Analytics");
     }
 }

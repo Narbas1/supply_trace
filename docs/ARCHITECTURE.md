@@ -24,9 +24,9 @@ Owner/Admin valdo įmonę, katalogus, narius ir partnerystes. Priėmimą gali Pu
 
 ## Transakcijos ir konkurencija
 
-Neo4j operacinė transakcija apima dokumento būseną, likučių pakeitimus, ledger bei susijusį audit/outbox. `OperationsDb.LockCompanyAsync` didina `Company.graphVersion` ir įgyja įmonės mazgo rašymo užraktą. Tai serializuoja tos įmonės operacijas; skirtingos įmonės gali veikti atskirai. Tai nėra Redis distributed lock.
+Neo4j operacinė transakcija apima dokumento būseną, likučių pakeitimus, ledger bei susijusį audit/outbox. `OperationsDb.LockCompanyAsync` įgyja įmonės mazgo rašymo užraktą laikina set/remove savybe. Tikras pakeitimas atskirai didina `Company.graphVersion` per `InvalidateAsync` / `EventAsync`; vien užrakto įgijimas cache neinvaliduoja. Tai serializuoja tos įmonės operacijas; skirtingos įmonės gali veikti atskirai. Tai nėra Redis distributed lock.
 
-Draft nerezervuoja atsargų. Confirm/complete/dispatch iš naujo tikrina prieinamumą. Pakartotinai patvirtintas dokumentas grąžina esamą rezultatą be dvigubo nurašymo. Patikrinti du lygiagretūs pervežimai ir mišri production / dispatch / transfer konkurencija prieš tą patį likutį, rollback ir pakartojimas. Administraciniai GET naudoja read transakcijas; write no-op graphVersion didinimas dar optimizuotinas.
+Draft nerezervuoja atsargų. Confirm/complete/dispatch iš naujo tikrina prieinamumą. Pakartotinai patvirtintas dokumentas grąžina esamą rezultatą be dvigubo nurašymo. Patikrinti du lygiagretūs pervežimai ir mišri production / dispatch / transfer konkurencija prieš tą patį likutį, rollback ir pakartojimas. Administraciniai GET naudoja read transakcijas; pakartoti confirm / complete / dispatch / deliver / block / unblock no-op išsaugo graphVersion ir cache HIT.
 
 Viešą kiekių serializaciją tvarko `PublicDictionaryConverter`: mikrovienetai konvertuojami į decimal, vidiniai raktai ir `*Micros` negrąžinami. Tai taikoma ir cache įrašymui. Cache prefiksas `st:v2` atskiria seną formatą. OpenAPI atsakymų modeliai yra `Dtos/Responses.cs`; metodų / išteklių schemos ir ProblemDetails aprašomi `ApiResponseOperationFilter`. Katalogų / įmonių CRUD įrašo auditą toje pačioje transakcijoje.
 
@@ -38,11 +38,17 @@ Atsakymo `cache.status` ir `X-Cache` rodo HIT, MISS arba BYPASS. Neveikiant Redi
 
 ## Outbox ir analitika
 
-Operacinis įvykis įrašomas Neo4j transakcijoje. Hosted worker paima iki 100 įrašų, skiria 30 s Processing lease ir siunčia į ClickHouse. Sėkmė žymi Delivered; klaida grąžina Pending ir atideda pakartojimą. Backoff pagal dabartinę formulę išauga iki 256 s; ciklas tikrina maždaug kas sekundę.
+Operacinis įvykis įrašomas Neo4j transakcijoje. Hosted worker paima iki 100 įrašų, užrakina ir pakartotinai patikrina claim, skiria Processing lease ir siunčia į ClickHouse. Numatyta lease 30 s, ciklas 1000 ms, exponential retry riba 300 s; raktai `ClickHouse:LeaseSeconds`, `RetryMaxSeconds`, `PollMilliseconds`. Sėkmė žymi Delivered; laikina siuntimo klaida grąžina Pending su nextAttemptAt. Nutrūkus procesui Processing lease gali perimti kitas worker.
 
-Tai **at-least-once**, ne paskirstyta exactly-once transakcija. Stabilus event ID ir ClickHouse ReplacingMergeTree su `FINAL` raportuose skirti dubliavimui suvaldyti. Gedimo po INSERT prieš Delivered scenarijus dar nepatvirtintas. Netinkama vieno įvykio metadata gali užlaikyti paketą; dead-letter nėra.
+Tai **at-least-once**, ne paskirstyta exactly-once transakcija. Stabilus event ID ir ClickHouse ReplacingMergeTree su `FINAL` raportuose valdo pakartotinį INSERT. Tikras proceso nutraukimas po INSERT prieš Delivered, lease expiry / recovery ir du konkuruojantys worker patikrinti. Testinis atskiras .NET harness paveldi worker ir nutraukia tik savo procesą; produkciniame API nėra fault konfigūracijos ar pump endpointo.
 
-Analitika gali vėluoti, o ClickHouse gedimas neturi atšaukti priėmimo ar gamybos. `/health/ready` reikalauja ClickHouse ir gali inicijuoti jo schemą. Katalogų ir impact analizės įvykiai papildyti; metadata turi `schemaVersion:1`. Priėmimai naudoja objektą su `lines`, raportai skaito ir senus masyvus. Atskirame `/analytics/dashboard` ClickHouse skaičiuoja laikotarpio įvykių rodiklius; `/dashboard` lieka Neo4j operacinė suvestinė. Tikslių skaičių ir legacy duomenų scenarijai patikrinti, gedimų / dubliavimo atsparumo darbai lieka backlog.
+Payload parsinamas ir validuojamas kiekvienam įvykiui atskirai. Netinkama JSON / schema / quantity / UUID / laiko reikšmė tampa DeadLetter su klaidos klasės lastError ir išsaugota originalia metadata. Kiti geri paketo įvykiai pristatomi. Owner/Admin gali peržiūrėti savo įmonės santrauką ir audituojamai replay su tuo pačiu arba pataisytu payload; replay nekuria rekursinio outbox įvykio. Payload ir lease per santraukos API neskelbiami.
+
+Analitika gali vėluoti, o ClickHouse gedimas neatšaukia priėmimo ar gamybos; tai patikrinta realiai sustabdžius ClickHouse. `/health/ready` reikalauja ClickHouse ir gali inicijuoti jo schemą. Metadata turi `schemaVersion:1`. Priėmimai naudoja objektą su `lines`, raportai skaito ir senus masyvus. Atskirame `/analytics/dashboard` ClickHouse skaičiuoja laikotarpio įvykių rodiklius; `/dashboard` lieka Neo4j operacinė suvestinė. Demo istorija turi `isSynthetic:true`; JSON ir CSV raportai ją atmeta, nebent pateiktas `includeSynthetic=true`.
+
+## Migracijos ir atkuriamumas
+
+Starto migratorius tikrina `SchemaMigration` žurnalą ir normalizuoto failo SHA-256. Ta pati migracija nebevykdoma; pakeistas pritaikytas failas stabdo startą. Schema DDL atskirta nuo duomenų transakcijos, o duomenų dalis ir žurnalo įrašas atliekami atomiškai su konkurencijos patikra. Windows / Linux checksum suderinamumas, idempotencija ir pakeisto failo atmetimas patikrinti. NuGet lock failai bei Docker locked restore stabilizuoja priklausomybes. Vienos komandos demo ir pilna konteinerio / host suite naudoja atskirus Compose projektus.
 
 ## Partnerių perspėjimai
 
@@ -52,4 +58,4 @@ Kiekvienas naujas partnership prašymas padidina `generation`. Link saugo `partn
 
 ## Eksploatavimo ribos
 
-Auth rate limit yra proceso atmintyje (20/min/IP), ne paskirstytas. Nėra paruošto viešo deployment, reverse proxy, HA, CI, backup/restore automatizacijos ar stebėsenos sistemos. Compose Development skirtas vietinei demonstracijai. Daugumos šių priemonių nereikia minimaliai kurso demonstracijai, bet jų buvimo dokumentacija neturi numanyti.
+Auth rate limit yra proceso atmintyje (20/min/IP), ne paskirstytas. CI workflow vykdo pilną patikrą ir išsaugo atrinktus logus push / PR metu; šiame darbe patvirtintas vietinis lygiavertis paleidimas, ne GitHub-hosted run. Viešas deployment, reverse proxy, HA, backup/restore automatizacija ir stebėsenos sistema yra už sutartos universiteto backend apimties. Compose Development skirtas vietinei demonstracijai.

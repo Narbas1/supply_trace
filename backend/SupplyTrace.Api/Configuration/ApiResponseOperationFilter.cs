@@ -51,6 +51,8 @@ public sealed class ApiResponseOperationFilter : IOperationFilter
         if(path.EndsWith("/auth/me"))return(typeof(ProfileResponse),200);
         if(path.EndsWith("/accept"))return(typeof(MembershipResponse),200);
         if(path.EndsWith("/analytics/outbox"))return(typeof(Dictionary<string,long>),200);
+        if(path.EndsWith("/analytics/dead-letters"))return(typeof(PageResponse<DeadLetterResponse>),200);
+        if(path.EndsWith("/replay"))return(typeof(IdStatusResponse),200);
         if(path.Contains("/analytics/"))return(typeof(AnalyticsResponse<OverviewRow>),200);
         if(path.EndsWith("/block-impact"))return(typeof(BlockResponse),200);
         if(path.EndsWith("/unblock"))return(typeof(BatchStatusResponse),200);

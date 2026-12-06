@@ -15,7 +15,7 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = 'http://localhost:5099'
+BASE = os.getenv('TEST_API_BASE','http://127.0.0.1:5099').rstrip('/')
 
 def call(path, body=None, token=None, method=None):
     headers = {'Content-Type': 'application/json'}
@@ -45,16 +45,16 @@ def altered_token(token, key, **claims):
     return unsigned + '.' + encode(hmac.new(key.encode(), unsigned.encode(), hashlib.sha256).digest())
 
 def main():
-    key = secrets.token_urlsafe(48)
+    key = os.getenv('TEST_JWT_SIGNING_KEY') or secrets.token_urlsafe(48)
     env = dict(os.environ, Jwt__SigningKey=key)
     log_path = ROOT / 'backend/SupplyTrace.Api/obj/auth-integration.log'
     with log_path.open('w') as log:
-        process = subprocess.Popen(['dotnet', 'run', '--no-build', '--project', 'backend/SupplyTrace.Api',
+        process = None if os.getenv('TEST_EXTERNAL_API')=='1' else subprocess.Popen(['dotnet', 'run', '--no-build', '--project', 'backend/SupplyTrace.Api',
             '--', '--environment', 'Development', '--urls', BASE], cwd=ROOT, env=env,
             stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(60):
-                if process.poll() is not None:
+                if process is not None and process.poll() is not None:
                     raise AssertionError('API failed to start; inspect ' + str(log_path))
                 try:
                     if call('/health')[0] == 200:
@@ -170,12 +170,13 @@ def main():
             print('PASS: logout revokes only current session; login works again')
             print('Synthetic records retained, suffix: ' + suffix)
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+            if process is not None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
 
 if __name__ == '__main__':
     main()

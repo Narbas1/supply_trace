@@ -71,6 +71,7 @@ public sealed partial class WorkflowStore
                     bomVersionId:$bom, quantityMicros:$q, unit:b.unit, status:'Draft', createdBy:$uid, createdAt:datetime(), updatedAt:datetime()})
                 CREATE (o)-[:USES_BOM]->(b)
                 """, new { c, id, pid = productId.ToString(), bom = bomVersionId.ToString(), q, uid })).ConsumeAsync();
+            await OperationsDb.InvalidateAsync(tx,c);
             return await DocumentAsync(tx, c, id, "ProductionOrder");
         });
 

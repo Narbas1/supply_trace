@@ -1,6 +1,26 @@
 # Paleidimas ir konfigūracija
 
-Komandas vykdykite repo šaknyje. Reikia .NET 10 SDK; testams Python 3 (standartinė biblioteka). Compose variantui reikia Docker su Compose. Šio audito metu pilnas dabartinis paleidimas nebuvo kartotas.
+Komandas vykdykite repo šaknyje. Reikia .NET 10 SDK; testams Python 3 (standartinė biblioteka). Compose variantui reikia Docker su Compose. Pilnas konteinerio ir host API patikrinimas bei demo paleidimas atlikti 2026-12-06; įrodymai [TEST_PLAN](TEST_PLAN.md).
+
+## Greičiausia demonstracija
+
+Paleiskite Docker Desktop, tada:
+
+```bash
+python scripts/demo.py
+```
+
+Šiai komandai reikia tik Python ir Docker; .NET build vyksta konteineryje. Swagger: `http://127.0.0.1:8500/swagger`. Sukuriamos 3 įmonės, 6 naudotojai, 6 sandėliai, 18 produktų, 22 partijos, A → B → C tiekimas, gamyba, pervežimas, incidentas ir recall. B turi 60 blokuotų PC, C gavo 40 PC ir perspėjimą. Prisijungimai saugomi tik `.local/demo/accounts.json`, scenarijaus UUID – `seed-manifest.json`. Tai vietiniai demonstraciniai naudotojai.
+
+Demo turi atskirą workspace vardu pažymėtą `supplytrace-demo-<hash>` Compose projektą ir `.local/demo/compose.env` sugeneruotas DB paslaptis. Jis nenaudoja pagrindinės `.env` ar Neo4j Desktop duomenų. Prievadai: API 8500, Neo4j Bolt 17688 / Browser 17475, Redis 16380, ClickHouse 18124. Pakartotinė komanda tik patikrina jau sukurtus duomenis; naujų įrašų neprideda. `--events 3000` yra numatyta sintetinės 30 dienų istorijos apimtis; norint ją pakeisti jau užpildytoje demo reikia reset.
+
+```bash
+python scripts/demo.py --stop
+# Tik sąmoningai ištrinti šios atskiros demo DB ir sukurti iš naujo:
+python scripts/demo.py --reset
+```
+
+`--stop` išsaugo duomenis, `--reset` šalina tik nuosavybės žyma patikrinto demo projekto volumes. Dalinai nutrūkęs seed atsisako tęsti be reset. Sintetiniai įvykiai pažymėti `isSynthetic:true`; raportai juos įtraukia tik su `includeSynthetic=true`. Tikros atsargos ir operacijų įvykiai nesukuriami iš šios istorijos.
 
 ## A. Visa aplinka su Compose
 
@@ -60,6 +80,9 @@ Jei norite tik operacinių funkcijų, galima laikinai nustatyti `Redis__Enabled=
 | `Redis:Enabled`, `Configuration`, `TtlSeconds` | true, localhost:6379, 60; TTL 1–300 s |
 | `ClickHouse:Url`, `Database`, `Username`, `Password` | http://localhost:8123, supplytrace, default, paslaptis |
 | `ClickHouse:WorkerEnabled` | true |
+| `ClickHouse:LeaseSeconds` | 30; 2–300 s, Processing lease |
+| `ClickHouse:RetryMaxSeconds` | 300; 1–3600 s, didžiausias exponential backoff |
+| `ClickHouse:PollMilliseconds` | 1000; 50–30000 ms, worker ciklas |
 | `Cors:Origins` | http://localhost:5173 |
 | `AllowedHosts` | localhost;127.0.0.1 |
 
@@ -69,14 +92,25 @@ Aplinkoje `:` pakeičiamas `__`, pvz. `Neo4j__Database`, `ClickHouse__Username`.
 
 ## Migracijos ir diagnostika
 
-Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir vykdomi failų vardų tvarka API starto metu. Šiuo metu 001–008; nėra pritaikytų versijų žurnalo, todėl schema remiasi `IF NOT EXISTS`, 007 – istorijos nebuvimo patikra, 008 – roles/generation backfill ir aktyvių rezervacijų migracija. Viso rinkinio replay patikrintas ir po partnerystės revoke / renewal. Klaida startup metu gali neleisti API startuoti. Per Neo4j Query:
+Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir tikrinami failų vardų tvarka API starto metu. Šiuo metu 001–009. `SchemaMigration` žurnalas saugo failo vardą, SHA-256 ir appliedAt. Jau pritaikyti failai praleidžiami, pakeistas jų turinys stabdo startup: atkurkite originalą ir pridėkite naują migraciją. Eilučių pabaigos normalizuojamos, todėl Windows ir Linux checksum sutampa. Esama schema be žurnalo pirmą kartą pritaiko idempotentinius failus ir užregistruoja juos; appliedAt nėra istorinės pirmojo diegimo datos atkūrimas.
+
+Neo4j schema DDL vykdoma atskirai, nes negali dalytis transakcija su duomenų pakeitimais; duomenų dalis ir žurnalo įrašas vykdomi atomiškai, su pakartotine konkurencijos patikra. 007 kuria legacy recall istorijos baseline, 008 tvarko roles / consent / rezervacijas, 009 prideda dead-letter paieškos indeksą. Per Neo4j Query:
 
 ```cypher
 SHOW CONSTRAINTS;
 SHOW INDEXES;
+MATCH (m:SchemaMigration) RETURN m ORDER BY m.name;
 ```
 
 ClickHouse schema ruošiama per AnalyticsClient; worker ir readiness gali inicijuoti jos sukūrimą. SQL yra `database/clickhouse/migrations/001_events.sql`.
+
+## Nepavykusių įvykių taisymas
+
+ClickHouse ryšio gedimai grąžina įvykius į Pending su retry laiku; lease pasibaigimas leidžia kitam worker atkurti Processing įvykį. Netinkamas payload atskirai perkeliamas į DeadLetter ir nesustabdo kitų. Owner/Admin gali peržiūrėti `GET /api/v1/companies/{companyId}/analytics/dead-letters?page=1&pageSize=50`. API negrąžina payload ar lease; išsaugotą metadata prireikus patikrina DB administratorius.
+
+`POST /api/v1/companies/{companyId}/analytics/outbox/{id}/replay` su `{}` pakartoja tą patį payload; `metadata` lauke galima pateikti pataisytą objektą (ar legacy receipt masyvą). Objektas turi atitikti konkretaus eventType kontraktą, įskaitant schemaVersion ir privalomus eilutės / kiekio laukus. Leidžiama tik savo įmonės DeadLetter, sukuriamas auditas; būsena Pending, attempts 0. Jei payload tebėra netinkamas, worker vėl pažymi DeadLetter. Raportų dedup remiasi tuo pačiu event ID ir FINAL.
+
+Pilna izoliuota patikra: `python scripts/test_backend.py`. Ji naudoja kitą projektą ir neliečia demo; plačiau [TEST_PLAN](TEST_PLAN.md).
 
 | Simptomas | Ką patikrinti |
 | --- | --- |

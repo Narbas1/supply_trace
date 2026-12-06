@@ -30,6 +30,7 @@ public sealed partial class WorkflowStore
                 CREATE (s)-[:HAS_LINE]->(l:ShipmentLine) SET l=line, l.companyId=$c
                 CREATE (l)-[:FOR_BATCH]->(b)
                 """, new { c, id, wid = warehouseId.ToString(), recipientId = recipientId.ToString(), uid, lines })).ConsumeAsync();
+            await OperationsDb.InvalidateAsync(tx,c);
             return await DocumentAsync(tx, c, id, "Shipment");
         });
 

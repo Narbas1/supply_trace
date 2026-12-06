@@ -27,6 +27,7 @@ Neo4j yra pirminė operacinė saugykla. Toliau pateiktas esminių esybių ir ry�
 | Notification / NotificationRead | Pranešimas vartotojui / įmonei, dedup ir individualus perskaitymas |
 | AuditEntry | Veikėjas, įmonė, operacija, objektas ir laikas |
 | OutboxEvent | Stabilus event ID, tipas, payload, siuntimo būsena, attempts ir lease |
+| SchemaMigration | Unikalus name, normalizuoto failo checksum (SHA-256), appliedAt; pritaikytų Neo4j migracijų žurnalas |
 
 ## Ryšių esmė
 
@@ -74,7 +75,7 @@ ExternalPartner yra privatus tiekėjo / kliento įrašas. Partnership yra sutiki
 | Recall | Open → InProgress → Resolved; negalima resolve su Pending užduotimis |
 | RecallAction | Pending, Completed, Cancelled; tai registruojama užduotis, ne automatinė komanda |
 | Partnership | Pending → Approved / Rejected; Approved → Revoked; galima prašyti iš naujo |
-| Outbox | Pending → Processing → Delivered; klaida / lease expiry leidžia retry |
+| Outbox | Pending → Processing → Delivered; laikina klaida / lease expiry leidžia retry; netinkamas payload → DeadLetter; Owner/Admin replay → Pending |
 
 Patvirtinimas sukuria teigiamą ledger ir likutį. Gamyba nurašo įvestis ir sukuria išvestį; siuntos dispatch nurašo, deliver antrą kartą nenurašo. Block-impact perkelia available į blocked, o unblock – atgal tik jei nėra draudžiančių incidentų / recall. Recall veiksmas `DisposeBatch` ar `NotifyPartner` savaime neatlieka fizinio nurašymo ar išsiuntimo.
 
@@ -84,7 +85,9 @@ Upstream/downstream numatytos ribos: depth 10, nodes 300; maksimaliai depth 10 i
 
 ## Schemos failai
 
-001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications; 007 – RecallActionChange / legacy baseline; 008 – roles backfill, consent generation, aktyvios link rezervacijos ir QualityExposure. Visi paleidžiami automatiškai.
+001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications; 007 – RecallActionChange / legacy baseline; 008 – roles backfill, consent generation, aktyvios link rezervacijos ir QualityExposure; 009 – OutboxEvent(companyId,status,deadLetteredAt) indeksas. Visi automatiškai tikrinami starto metu; pritaikyti failai praleidžiami pagal SchemaMigration, pakeistas jų checksum atmetamas. Žurnalo unikalumo constraint sukuriamas prieš failus.
+
+OutboxEvent papildomai turi nextAttemptAt, leaseUntil, lastError (klaidos klasę), deadLetteredAt ir replayedAt. DeadLetter išsaugo metadataJson, replay atstato attempts=0 bei pašalina lease / retry / klaidos laukus; auditas išsaugo administratoriaus veiksmą.
 
 008 panaikina senus transfer_sender_line / transfer_receiver_line constraints; 006 jų nebekuria, kad visas migracijų replay nesulūžtų nuo sąmoningai išsaugotų istorinių eilučių ID po renewal. Aktyvių senderReservationKey / receiverReservationKey unikalumas išlieka. Roles ir generation backfill yra idempotentinis; naujas startup neatgaivina revoked link.
 

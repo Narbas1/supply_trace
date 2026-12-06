@@ -74,7 +74,7 @@ public sealed class AnalyticsClient : IDisposable
     {try {await EnsureSchemaAsync(ct);return (await ExecuteAsync("SELECT 1",ct:ct)).Trim()=="1";}catch(AnalyticsUnavailableException){return false;}}
 
     public async Task<JsonElement> ReportAsync(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,
-        string? productId=null,string? supplierId=null,string? eventType=null,string granularity="day")
+        string? productId=null,string? supplierId=null,string? eventType=null,string granularity="day",bool includeSynthetic=false)
     {
         if(to<=from || (to-from).TotalDays>366)throw new ArgumentException("Choose a positive interval no longer than 366 days.");
         var bucket=granularity switch
@@ -82,7 +82,7 @@ public sealed class AnalyticsClient : IDisposable
             "day"=>"toDate(occurred_at)","week"=>"toStartOfWeek(occurred_at,1)","month"=>"toStartOfMonth(occurred_at)",
             _=>throw new ArgumentException("Granularity must be day, week or month.")
         };
-        var scope="company_id={company:UUID} AND occurred_at>={from:DateTime64(3)} AND occurred_at<{to:DateTime64(3)} AND ({event:String}='' OR event_type={event:String})";
+        var scope="company_id={company:UUID} AND occurred_at>={from:DateTime64(3)} AND occurred_at<{to:DateTime64(3)} AND ({event:String}='' OR event_type={event:String}) AND ({synthetic:UInt8}=1 OR NOT JSONExtractBool(metadata_json,'isSynthetic'))";
         static string Match(string product,string supplier)=>
             $"({{product:String}}='' OR {product}={{product:String}}) AND ({{supplier:String}}='' OR {supplier}={{supplier:String}})";
         var lineSupplier="if(JSONExtractString(line,'supplierId')='',supplier_id,JSONExtractString(line,'supplierId'))";
@@ -119,7 +119,7 @@ public sealed class AnalyticsClient : IDisposable
         await EnsureSchemaAsync();
         query="WITH "+lines+" AS event_lines "+query+$" LIMIT {ReportLimit+1} FORMAT JSONEachRow";
         var data=await ExecuteAsync(query,new(){{"company",companyId.ToString()},{"from",from.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},
-            {"to",to.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},{"product",productId??""},{"supplier",supplierId??""},{"event",eventType??""}});
+            {"to",to.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},{"product",productId??""},{"supplier",supplierId??""},{"event",eventType??""},{"synthetic",includeSynthetic?"1":"0"}});
         var integerColumns=new HashSet<string>{"events","orders","shipments","duration_seconds","companiesRegistered","warehousesCreated","productsCreated",
             "receipts","productionOrders","shipmentsDispatched","shipmentsDelivered","qualityIncidents","impactAnalyses","recallsStarted","recallsResolved"};
         var rows=data.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>
@@ -129,7 +129,7 @@ public sealed class AnalyticsClient : IDisposable
                 if(row[name] is JsonValue value && value.TryGetValue<string>(out var text) && long.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out var number))row[name]=number;
             return JsonSerializer.SerializeToElement(row);
         }).ToList();
-        return JsonSerializer.SerializeToElement(new {report,from,to,companyId,granularity,productId,supplierId,eventType,
+        return JsonSerializer.SerializeToElement(new {report,from,to,companyId,granularity,productId,supplierId,eventType,includeSynthetic,
             items=rows.Take(ReportLimit),limit=ReportLimit,truncated=rows.Count>ReportLimit,isEventuallyConsistent=true});
     }
     public void Dispose(){http.Dispose();schemaLock.Dispose();}

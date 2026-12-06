@@ -17,6 +17,7 @@ public sealed partial class WorkflowStore
                 CREATE (:StockTransfer {id:$id,companyId:$c,sourceWarehouseId:$source,destinationWarehouseId:$destination,
                     batchId:$batch,quantityMicros:$q,unit:$unit,status:'Draft',createdAt:datetime(),updatedAt:datetime()})
                 """,new {id,c,source=source.ToString(),destination=destination.ToString(),batch=batchId.ToString(),q,unit=batch["unit"]})).ConsumeAsync();
+            await OperationsDb.InvalidateAsync(tx,c);
             return await DocumentAsync(tx,c,id,"StockTransfer");
         });
 
@@ -187,6 +188,12 @@ public sealed partial class WorkflowStore
                     EXISTS {MATCH (r:RecallCase {companyId:$c})-[:AFFECTS]->(b) WHERE NOT r.status IN ['Resolved','Cancelled']} AS recalls
                 """,new {c,bid=batchId.ToString(),ids})).ToListAsync();
             if(open[0]["incidents"].As<bool>()||open[0]["recalls"].As<bool>()) throw new InventoryException(409,"Close related incidents and recalls before releasing stock.");
+            var unchanged=await(await tx.RunAsync("""
+                MATCH (b:Batch {id:$bid,companyId:$c})
+                RETURN b.qualityStatus='Approved' AND NOT EXISTS {
+                    MATCH (s:StockBalance {companyId:$c,batchId:$bid}) WHERE s.blockedMicros>0 } AS unchanged
+                """,new {c,bid=batchId.ToString()})).ToListAsync();
+            if(unchanged[0]["unchanged"].As<bool>())return new(){{"batchId",batchId.ToString()},{"qualityStatus","Approved"}};
             await(await tx.RunAsync("""
                 MATCH (b:Batch {id:$bid,companyId:$c}) SET b.qualityStatus='Approved'
                 WITH b MATCH (s:StockBalance {companyId:$c,batchId:b.id}) WHERE s.blockedMicros>0

@@ -147,6 +147,8 @@ Lentelėse `C` reiškia `/api/v1/companies/{companyId}`; UUID route constraint `
 | GET | `C/analytics/{report}` |
 | GET | `C/analytics/export` |
 | GET | `C/analytics/outbox` |
+| GET | `C/analytics/dead-letters` |
+| POST | `C/analytics/outbox/{id}/replay` |
 
 ### Health
 
@@ -241,7 +243,11 @@ JSON turi `limit:10000` ir `truncated`; CSV turi `X-Export-Limit:10000`, `X-Expo
 
 Trukmių raportai poruoja įvykius, patekusius į pasirinktą intervalą – tai nėra visų kada nors pradėtų procesų vidurkis. `average_duration_seconds` apskaičiuojamas visoms sutapusioms poroms prieš limitą. `eventType` filtras taikomas įvesties įvykiams, todėl palikus tik vieną poros tipą trukmės nebus.
 
-`GET C/analytics/outbox` skirtas Owner/Admin būsenų skaičiams; rankinio worker pump / replay endpointo nėra. Raportai gali atsilikti nuo operacinių duomenų.
+`GET C/analytics/outbox` skirtas Owner/Admin būsenų skaičiams. `GET C/analytics/dead-letters?page=1&pageSize=50` grąžina puslapį su `id`, `companyId`, `entityId`, `eventType`, `status`, `attempts`, `lastError`, `occurredAt`, `deadLetteredAt`; payload ir lease neskelbiami. `lastError` yra klaidos klasė, ne nefiltruotas exception tekstas. Netinkamas vienas įvykis nesustabdo kitų įvykių pristatymo.
+
+Owner/Admin gali `POST C/analytics/outbox/{id}/replay` su `{}` (tas pats payload) arba `{"metadata":{"schemaVersion":1}}` (pataisytas payload; turi atitikti eventType reikalaujamus laukus). Leidžiamas objektas arba legacy receipt masyvas. Tik savo įmonės DeadLetter gali tapti Pending; attempts ir lease / klaidos išvalomi, veiksmas audituojamas. Kita būsena grąžina 409, svetimas UUID – 404. Rankinio worker pump endpointo nėra. Raportai gali atsilikti nuo operacinių duomenų.
+
+Visi JSON raportai ir CSV taip pat priima `includeSynthetic=false` (numatyta). Demo istorija su `metadata.isSynthetic:true` įtraukiama tik aiškiai pasirinkus `includeSynthetic=true`; JSON atsakyme grąžinama filtro reikšmė. Tai apsaugo tikrų operacijų skaitiklius nuo demonstracinių istorinių įvykių.
 
 ### Recall detalės ir veiksmų istorija
 

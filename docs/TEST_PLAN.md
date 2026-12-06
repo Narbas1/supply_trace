@@ -6,11 +6,17 @@
 
 ## Automatinė izoliuota aplinka
 
+**7–9 žingsnių galutinis patikrinimas:** run `20261206T154433Z-2a0bbc31`, 2026-12-06 **17:44:33–17:47:48 Europe/Vilnius** (15:44:33–15:47:48 UTC). `python scripts/test_backend.py` **PASS**, build **0 warnings / 0 errors**, be SKIP. Bazinis commit `bfce2d33329dc82b44736436962303e3b8e228c2` ir šio darbo pakeitimai. Host .NET SDK 10.0.401, Python 3.13.2; Docker SDK 10.0.302 / runtime 10.0.8; DB versijos kaip aukščiau. Pilna suite praėjo atskirai prieš konteinerio ir host API, taip pat tikras seed ir jo pakartojimas bei gedimų suite. Įrodymai: `backend/SupplyTrace.Api/obj/integration/20261206T154433Z-2a0bbc31/`.
+
+252 mazgų impact imtyje (depth 10, limit 300) vienas matavimas: MISS **535.06 ms**, HIT **77.47 ms**; `cache-metrics.json`. Tai konkrečios aplinkos imtis, ne garantuotas našumo rodiklis. Mažesnės ribos / `truncated` ir nepilnos analizės blokavimas tikrinami atskirai.
+
 ```bash
 python scripts/test_backend.py
 ```
 
-Reikia veikiančio Docker Desktop / Compose, .NET 10 ir Python 3. Skriptas generuoja atskirus slaptažodžius, laisvus DB prievadus ir unikalų Compose projektą, perrašo paveldėtą DB konfigūraciją ir nenaudoja vietinės `.env`. Sukuria naujus DB volumes, atlieka build, laukia DB healthchecks ir paleidžia visą suite su Redis bei ClickHouse privalomais. API naudoja host 5099; jis turi būti laisvas. `--keep-services` palieka testų DB konteinerius; įprastai jie sustabdomi, volumes išsaugomi. Testiniai duomenys nėra demo seed.
+Reikia veikiančio Docker Desktop / Compose, .NET 10 ir Python 3. Skriptas generuoja atskirus slaptažodžius, laisvus DB prievadus ir unikalų Compose projektą, perrašo paveldėtą DB konfigūraciją ir nenaudoja vietinės `.env`. Sukuria naujus DB volumes, buildina API bei testinį .NET harness, laukia DB healthchecks. Numatytas `--mode all`: tikra konteinerio API suite → seed / pakartojimas → host API suite → kontroliuojami gedimai. `--mode container` arba `--mode host` leidžia pasirinkti dalį. Host API naudoja 5099; jis turi būti laisvas. HTTP testai naudoja 127.0.0.1, kad Windows localhost IPv6 fallback nelėtintų kiekvienos užklausos. `--keep-services` palieka testų konteinerius; įprastai jie pašalinami, volumes išsaugomi. Testai neliečia Desktop ar demo DB.
+
+NuGet priklausomybės turi lock failus, Docker restore naudoja `--locked-mode`, CI įjungtas locked restore. `.github/workflows/backend.yml` vykdo pilną komandą push / PR metu ir išsaugo tik `.log`, `result.json`, `cache-metrics.json`; `compose.env` ir demo accounts nėra CI artefaktai. GitHub-hosted run dar nevykdytas; vietinis lygiavertis paleidimas PASS.
 
 `obj/integration/<run-id>/result.json` turi laiką UTC, pradinį commit ir working tree failų sąrašą, versijas, projektą bei PASS/FAIL; šalia – build, Compose, integracijos ir API logai. `compose.env` turi tik to paleidimo testines paslaptis ir lieka Git ignoruojamame kataloge. Pirmas patvirtintas šio pakeitimo paleidimas: `20261206T142931Z-1ec1f526`, 2026-12-06 16:29–16:30 Europe/Vilnius, bazinis commit `e359432033b932dfeccf09328bb7d05b474b5b77` su necommitintais šio darbo pakeitimais; .NET SDK 10.0.401, Python 3.13.2, Neo4j 5.26.0-community, Redis 7.4.2-alpine, ClickHouse 25.8.4.13. Visi šio paleidimo scenarijai PASS, be SKIP.
 
@@ -43,6 +49,9 @@ Entry point pats paleidžia ir sustabdo API **5099** prievadu su laikinu JWT rak
 | `security_transaction_checks.py` | 7 ne Owner rolės, kelių rolių sąjunga, kritiniai perėjimai, owner apsauga, expired / rotated invitations, pašalinta narystė, 400/401/403/404/409/415/422, konkurencija ir CRUD auditas |
 | `csv_contract_checks.py` | Visi 8 CSV formatai, tuščias rezultatas, Unicode / kabutės / kableliai / CRLF / formulės, autorizacija, tikslūs 10000 / 10001 ribos atvejai |
 | `extended_support.py` | Sintetinės HTTP fixtures ir tik izoliuoto runner leidžiamos Neo4j / ClickHouse patikros |
+| `reliability_checks.py` | TTL / mutacijų invalidacija / no-op / admin GET, Redis outage / fresh recovery, ClickHouse outage išlaikant operacijas, realus crash po INSERT, lease / 2 worker, poison izoliavimas / replay, 252 mazgų grafas, migracijų žurnalas / pakeisto checksum atmetimas |
+| `SupplyTrace.Checks/` | Tik izoliuotai DB skirtas .NET worker / migracijų harness; crash režimas nutraukia procesą po INSERT prieš ack; nėra produkcinio debug endpointo |
+| `seed_checks.py` | Tikras API seed ir pakartojimas: 3 įmonės, 6 naudotojai, 18 produktų, 22 partijos, 60 blokuotų PC / 40 gautų PC, tenant izoliacija ir 3000 istorinių įvykių opt-in |
 
 Helperių failai nėra savarankiški testų entry point. `TEST_EXPECT_CLICKHOUSE=1` įjungia completion analitikos patikrą (laukiama iki maždaug 60 s). Be jo ClickHouse rezultatų patikrinimas praleidžiamas. `TEST_EXPECT_REDIS=1` reikalauja veikiančio cache; `TEST_EXPECT_BYPASS=1` skirtas scenarijui be jo. `TEST_CACHE_TTL_SECONDS` naudoti kartu su atitinkamu `Redis__TtlSeconds`, kad būtų tikrinamas tikras TTL. Šių prieštaringų režimų neįjungti vienu metu.
 
@@ -52,15 +61,15 @@ Repo dar yra `swagger_contract_checks.py`, `redis_cache_checks.py`, `auth_access
 
 Jie naudoja standartinę Python biblioteką, dauguma tik skaito esamą API. `SUPPLYTRACE_TOKEN` leidžia perduoti JWT aplinka. Dalies diagnostinių patikrinimų imtis maža; trūkstant duomenų pateikiamas SKIP. Tuščios sistemos diagnostika nėra pilno scenarijaus įrodymas. Swagger skriptas papildomai tikrina visų `/api/v1` operacijų sėkmės / klaidų schemas, kiekių tipą ir CSV kontraktą. Išplėsti rašantys testai vykdomi per izoliuotą runner; paprastas suite paleidimas be `TEST_ISOLATED_DATABASE=1` juos praleidžia.
 
-## Trūkstama aprėptis
+## Aprėpties ribos
 
-- Pilnas API konteinerio HTTP scenarijus. Fresh Compose DB + host API regresija jau praėjo.
-- ClickHouse outage/recovery, dubliuotas įvykis, worker crash tarp INSERT ir Delivered, du worker, netinkamas payload.
-- Cache invalidacija po kiekvienos svarbios operacijos ir didesnio grafo apkrova. Gamybos / dispatch / transfer konkurencija, trace ribos ir bazinė invalidacija praėjo.
-- Nėra xUnit projekto, CI pipeline ir nuolatinio testų rezultatų archyvo.
+- Pilna HTTP suite, seed, cache / outbox gedimai ir migracijų journal patikrinti vietoje. GitHub-hosted workflow rezultatas atsiras po push / PR.
+- 252 mazgų grafo ir lygiagrečių operacijų scenarijai nepakeičia ilgalaikio didelio apkrovimo testo.
+- Produkcinis backup / restore, HA ir viešas deployment šioje universiteto backend apimtyje neįgyvendinti.
+- Frontend dar neįgyvendintas. Pasirinktiniai FR18–19 nėra priėmimo sąlyga.
 
 ## Rezultato registravimas
 
 Kiekvienam rimtam paleidimui užrašyti commit, datą, runtime / DB versijas, komandą, DB izoliavimo būdą, PASS/FAIL/SKIP ir logą be paslapčių. Nesėkmingą assertion atskirti nuo nepasiekiamos DB ir nutraukto paleidimo. Backend užbaigimo kriterijai – [BACKLOG](BACKLOG.md).
 
-Dokumentavimo patikros: visos 53 FR eilutės išlaikytos, testų sintaksė ir `git diff --check` tikrinami kartu su realia integracija. README / BACKLOG skiria atliktus 1–7 žingsnius nuo likusių atsparumo ir atkuriamumo darbų.
+Dokumentavimo patikros: visos 53 FR eilutės išlaikytos, testų sintaksė ir `git diff --check` tikrinami kartu su realia integracija. README / BACKLOG aprašo atliktus 1–9 žingsnius; [BACKEND_ACCEPTANCE](BACKEND_ACCEPTANCE.md) nustato apimtį.

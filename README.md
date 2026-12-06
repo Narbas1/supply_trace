@@ -2,13 +2,14 @@
 
 Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, partijų likučiai, gamyba, siuntos, kokybės incidentai ir partnerių informavimas.
 
-**Būsenos atnaujinimas: 2026-12-06.** Backend 1–7 žingsniai įgyvendinti: analitika, recall, partnerių sutikimo versijos ir perspėjimai, kelių rolių narystės, viešas API kontraktas, CSV bei saugumo / atsargų konkurencijos regresija. Pilna suite praėjo su tikromis izoliuotomis Neo4j, Redis ir ClickHouse DB; build – 0 klaidų, 0 įspėjimų. Tai nėra viso backend užbaigimo deklaracija: atsparumo gedimams, seed, CI ir kiti [BACKLOG](docs/BACKLOG.md) darbai lieka. Testuotas host API su Compose DB; pilnas API konteinerio scenarijus dar atskiras patikrinimas.
+**Būsenos atnaujinimas: 2026-12-06.** Sutarta universiteto backend apimtis (1–9 žingsniai) įgyvendinta. Pilna konteinerio ir host API suite, cache / outbox gedimų patikros ir demo seed pakartojimas praėjo su tikromis Neo4j, Redis ir ClickHouse DB. Build – 0 klaidų, 0 įspėjimų. [Backend priėmimas](docs/BACKEND_ACCEPTANCE.md) aprašo įrodymus ir ribas. Frontend dar reikia sukurti; production grūdinimas atskirtas [BACKLOG](docs/BACKLOG.md).
 
 ## Dokumentacija
 
 | Dokumentas | Turinys |
 | --- | --- |
 | [Įgyvendinimo būklė](docs/IMPLEMENTATION_STATUS.md) | Moduliai, visų 53 FR atitiktis, patikrinimo įrodymai |
+| [Backend priėmimas](docs/BACKEND_ACCEPTANCE.md) | Užbaigti 1–9 žingsniai, demo komanda ir apimties ribos |
 | [Likę darbai](docs/BACKLOG.md) | Prioritetai, konkrečios spragos ir užbaigimo kriterijai |
 | [Paleidimas](docs/SETUP.md) | Neo4j Desktop, Docker Compose, konfigūracija ir diagnostika |
 | [Architektūra](docs/ARCHITECTURE.md) | Realūs projektai, autorizacija, cache ir outbox |
@@ -32,7 +33,7 @@ backend/
   SupplyTrace.Application/    kol kas struktūros vieta
   SupplyTrace.Domain/         kol kas struktūros vieta
 frontend/                     klientinė dalis dar neįgyvendinta
-Tests/                        Python integraciniai ir diagnostiniai patikrinimai
+Tests/                        Python integraciniai testai ir .NET worker / migracijų harness
 database/                     Neo4j ir ClickHouse migracijos
 docs/                         projekto dokumentacija
 ```
@@ -55,4 +56,8 @@ Compose naudoja savo Neo4j bazę `neo4j` ir atskirą volume. Tai nėra Neo4j Des
 
 Patikrintą backend bazę galima atkurti komanda `python scripts/test_backend.py` (veikiantis Docker Desktop, .NET 10, Python 3). Ji sukuria atskirą Compose projektą su laisvais prievadais ir naujais DB volumes, paleidžia build bei visą suite, išsaugo įrodymus `backend/SupplyTrace.Api/obj/integration/<run-id>/` ir sustabdo testų konteinerius. DB volumes išlieka; vietinė `.env` ir Desktop DB nenaudojamos. Testai nėra demonstracinis seed.
 
-Toliau – outbox / cache atsparumo patikros, atkuriami demonstraciniai duomenys, CI ir pilnas konteinerizuoto API patikrinimas. Konkretūs darbai yra [BACKLOG](docs/BACKLOG.md); frontend yra atskiras likęs sistemos komponentas.
+Pilnas testų runner taip pat tikrina konteinerizuotą API, pakartotinį demo seed ir gedimus; `--mode host` arba `--mode container` leidžia pasirinkti trumpesnį paleidimą. NuGet priklausomybės turi lock failus, CI naudoja locked restore. GitHub workflow paleidžia tą pačią pilną komandą ir archyvuoja tik logus / rezultatus, ne paslaptis.
+
+Paruoštai demonstracijai: `python scripts/demo.py`. Atskirame demo Compose projekte sukuriami 3 tenant, 6 paskyros, 18 produktų, 22 partijos ir CPU-100 → PC-200 → ComputerPro scenarijus. Swagger: `http://127.0.0.1:8500/swagger`, vietinės paskyros `.local/demo/accounts.json`. `--stop` išsaugo duomenis; `--reset` sąmoningai ištrina tik demo. 3 000 istorinių įvykių rodomi tik su `includeSynthetic=true`, kad nesumaišytų realių operacijų raportų.
+
+Toliau – frontend ir galutinė demonstracija / pristatymas. Production plėtros atskirtos [BACKLOG](docs/BACKLOG.md).

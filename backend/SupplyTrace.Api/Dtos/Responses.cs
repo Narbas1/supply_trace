@@ -121,6 +121,8 @@ public record TraceResponse(Guid RootBatchId,TraceBatchResponse RootBatch,string
 public record DashboardResponse(long Warehouses,long Batches,long DraftProduction,long DispatchedShipments,long OpenIncidents,CacheResponse Cache);
 public record BlockResponse(Guid RootBatchId,IReadOnlyList<Guid> AffectedBatchIds,int BlockedBalances);
 public record BatchStatusResponse(Guid BatchId,string QualityStatus);
+public record DeadLetterResponse(Guid Id,Guid CompanyId,Guid EntityId,string EventType,string Status,int Attempts,string LastError,
+    DateTimeOffset OccurredAt,DateTimeOffset DeadLetteredAt);
 public record OverviewRow(string Event_type,long Events);
 public record ReceiptRow(string Day,Guid Product_id,string Unit,decimal Quantity);
 public record ProductionRow(string Day,Guid Product_id,string Unit,long Orders,decimal Quantity);
@@ -130,4 +132,4 @@ public record DurationRow(string Entity_id,long Duration_seconds,decimal Average
 public record AnalyticsDashboardRow(long CompaniesRegistered,long WarehousesCreated,long ProductsCreated,long Receipts,long ProductionOrders,
     long ShipmentsDispatched,long ShipmentsDelivered,long QualityIncidents,long ImpactAnalyses,long RecallsStarted,long RecallsResolved);
 public record AnalyticsResponse<T>(string Report,DateTimeOffset From,DateTimeOffset To,Guid CompanyId,string Granularity,Guid? ProductId,
-    Guid? SupplierId,string? EventType,IReadOnlyList<T> Items,int Limit,bool Truncated,bool IsEventuallyConsistent);
+    Guid? SupplierId,string? EventType,bool IncludeSynthetic,IReadOnlyList<T> Items,int Limit,bool Truncated,bool IsEventuallyConsistent);
