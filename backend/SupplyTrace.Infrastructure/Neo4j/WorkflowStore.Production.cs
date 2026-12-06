@@ -131,7 +131,7 @@ public sealed partial class WorkflowStore
                 CREATE (o)-[:CONSUMED {quantityMicros:line.quantityMicros, warehouseId:line.warehouseId}]->(input)
                 MERGE (b)-[d:DERIVED_FROM]->(input) SET d.quantityMicros=coalesce(d.quantityMicros,0)+line.quantityMicros
                 """, new { c, id, wid = warehouseId.ToString(), bid = outputId, code = batchCode.Trim().ToUpperInvariant(), uid, lines })).ConsumeAsync();
-            await OperationsDb.EventAsync(tx, c, uid, id, "production_completed", new { outputBatchId = outputId, lines, quantityMicros = order["quantityMicros"], productId = order["productId"] });
+            await OperationsDb.EventAsync(tx, c, uid, id, "production_completed", new { outputBatchId = outputId, lines, quantityMicros = order["quantityMicros"], productId = order["productId"], unit=order["unit"] });
             return await DocumentAsync(tx, c, id, "ProductionOrder");
         });
 }

@@ -137,6 +137,8 @@ def main():
             check_inventory(call, company_path, token, token2)
             from workflow_checks import check_workflows
             check_workflows(call, company_path, token, token2)
+            from completion_checks import check_completion
+            check_completion(call, company_path, token, token2)
 
             assert call('/api/v1/auth/logout', {}, token)[0] == 204
             assert call('/api/v1/auth/me', token=token)[0] == 401

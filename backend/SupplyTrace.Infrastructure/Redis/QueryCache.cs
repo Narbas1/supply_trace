@@ -56,6 +56,12 @@ public sealed class QueryCache : IDisposable
     private static (JsonObject, string) Decorate(JsonObject data, string status)
     { data["cache"] = new JsonObject { ["status"] = status }; return (data, status); }
 
+    public async Task<bool> PingAsync()
+    {
+        if(!enabled)return false;
+        try {var mux=await connection.Value;if(!mux.IsConnected)return false;await mux.GetDatabase().PingAsync();return true;}
+        catch(RedisException){return false;}
+    }
     public void Dispose()
     {
         if (connection.IsValueCreated)

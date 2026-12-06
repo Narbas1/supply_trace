@@ -4,6 +4,9 @@ using SupplyTrace.Infrastructure.Neo4j;
 using SupplyTrace.Api.Endpoints;
 using SupplyTrace.Api.Authentication;
 using Microsoft.OpenApi;
+using SupplyTrace.Infrastructure.ClickHouse;
+using SupplyTrace.Infrastructure.Outbox;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using SupplyTrace.Infrastructure.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +17,10 @@ builder.Services.AddSingleton<CatalogStore>();
 builder.Services.AddSingleton<InventoryStore>();
 builder.Services.AddSingleton<WorkflowStore>();
 builder.Services.AddSingleton<QueryCache>();
+builder.Services.AddSingleton<SchemaMigrator>();
+builder.Services.AddSingleton<AnalyticsClient>();
+builder.Services.AddHostedService<AnalyticsWorker>();
+builder.Services.AddCors(options=>options.AddDefaultPolicy(policy=>policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>()??["http://localhost:5173"]).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddSupplyTraceAuthentication(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
@@ -42,6 +49,14 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.Use(async(context,next)=>
+{
+    try {await next(context);}
+    catch(InventoryException ex){await Results.Problem(statusCode:ex.StatusCode,title:ex.Message).ExecuteAsync(context);}
+    catch(AnalyticsUnavailableException ex){await Results.Problem(statusCode:503,title:ex.Message).ExecuteAsync(context);}
+    catch(ArgumentException ex){await Results.Problem(statusCode:400,title:ex.Message).ExecuteAsync(context);}
+});
+app.UseCors();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -52,16 +67,19 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Apply the idempotent 002_auth schema before accepting registrations.
-await app.Services.GetRequiredService<AuthStore>().EnsureSchemaAsync();
-await app.Services.GetRequiredService<CatalogStore>().EnsureSchemaAsync();
-await app.Services.GetRequiredService<InventoryStore>().EnsureSchemaAsync();
-await app.Services.GetRequiredService<WorkflowStore>().EnsureSchemaAsync();
+await app.Services.GetRequiredService<SchemaMigrator>().ApplyAsync();
 app.MapAuthEndpoints();
 app.MapCompanyWarehouseEndpoints();
 app.MapCatalogEndpoints();
 app.MapInventoryEndpoints();
 app.MapWorkflowEndpoints();
+app.MapCompletionEndpoints();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapHealthChecks("/health/neo4j");
+app.MapGet("/health/ready",async(HealthCheckService health,AnalyticsClient analytics,QueryCache cache)=>
+{
+    var neo=(await health.CheckHealthAsync()).Status==HealthStatus.Healthy;
+    var clickhouse=await analytics.PingAsync();var redis=await cache.PingAsync();
+    return Results.Json(new {status=neo&&clickhouse?"ready":"not-ready",neo4j=neo,clickhouse,redis,redisOptional=true},statusCode:neo&&clickhouse?200:503);
+});
 app.Run();

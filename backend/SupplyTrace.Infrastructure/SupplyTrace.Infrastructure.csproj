@@ -5,21 +5,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="../../database/neo4j/migrations/005_workflows.cypher" Link="migrations/005_workflows.cypher"
+    <Content Include="../../database/neo4j/migrations/*.cypher" Link="migrations/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../database/clickhouse/migrations/*.sql" Link="clickhouse/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="StackExchange.Redis" Version="2.12.14" />
-    <Content Include="../../database/neo4j/migrations/004_inventory.cypher"
-             Link="migrations/004_inventory.cypher"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../database/neo4j/migrations/003_catalogs.cypher"
-             Link="migrations/003_catalogs.cypher"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../database/neo4j/migrations/002_auth.cypher"
-             Link="migrations/002_auth.cypher"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Neo4j.Driver" Version="6.5.1" />
   </ItemGroup>
