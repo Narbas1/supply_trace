@@ -39,7 +39,9 @@ public sealed partial class WorkflowStore
                     documentId:$id,type:'TransferIn',quantityMicros:$q,unit:b.unit,actorUserId:$uid,createdAt:datetime()})
                 CREATE (m)-[:FOR_BATCH]->(b)
                 """,new {c,id,batch,destination=(string)transfer["destinationWarehouseId"],q,uid})).ConsumeAsync();
-            await OperationsDb.EventAsync(tx,c,uid,id,"stock_transferred",new {batch,q});
+            var metadata=await BatchMetadataAsync(tx,c,batch);
+            metadata["quantityMicros"]=q;
+            await OperationsDb.EventAsync(tx,c,uid,id,"stock_transferred",metadata);
             return await DocumentAsync(tx,c,id,"StockTransfer");
         });
 
@@ -50,10 +52,22 @@ public sealed partial class WorkflowStore
             var result=await DocumentAsync(tx,c,id.ToString(),label);
             if(kind=="recall")
             {
+                var affected=await(await tx.RunAsync("""
+                    MATCH (:RecallCase {id:$id,companyId:$c})-[snapshot:AFFECTS]->(b:Batch {companyId:$c})
+                    RETURN {id:b.id,batchCode:coalesce(snapshot.batchCode,b.batchCode),
+                        productId:coalesce(snapshot.productId,b.productId),unit:coalesce(snapshot.unit,b.unit),
+                        potentiallyImpactedQuantity:coalesce(snapshot.quantityCreatedMicros,b.quantityCreatedMicros)/1000000.0,
+                        isSnapshot:snapshot.batchCode IS NOT NULL} AS item ORDER BY b.id
+                    """,new {c,id=id.ToString()})).ToListAsync(r=>r["item"].As<Dictionary<string,object>>());
                 var actions=await(await tx.RunAsync("""
                     MATCH (:RecallCase {id:$id,companyId:$c})-[:HAS_ACTION]->(a:RecallAction {companyId:$c})
-                    RETURN a {.*,createdAt:toString(a.createdAt),updatedAt:toString(a.updatedAt)} AS item ORDER BY a.createdAt,a.id
+                    CALL { WITH a
+                        MATCH (a)-[:HAS_CHANGE]->(h:RecallActionChange {companyId:$c})
+                        WITH h ORDER BY h.sequence,h.id
+                        RETURN collect(h {.*,createdAt:toString(h.createdAt)}) AS history }
+                    RETURN a {.*,createdAt:toString(a.createdAt),updatedAt:toString(a.updatedAt),history:history} AS item ORDER BY a.createdAt,a.id
                     """,new {c,id=id.ToString()})).ToListAsync(r=>r["item"].As<Dictionary<string,object>>());
+                result["affectedBatches"]=affected;
                 result["actions"]=actions;
             }
             return result;
@@ -68,16 +82,21 @@ public sealed partial class WorkflowStore
             var id=Guid.NewGuid().ToString();
             await(await tx.RunAsync("""
                 CREATE (r:RecallCase {id:$id,companyId:$c,batchId:$bid,reason:$reason,status:'Open',createdAt:datetime(),updatedAt:datetime()})
-                WITH r UNWIND $ids AS bid MATCH (b:Batch {id:bid,companyId:$c}) CREATE (r)-[:AFFECTS]->(b)
+                WITH r UNWIND $ids AS bid MATCH (b:Batch {id:bid,companyId:$c})
+                CREATE (r)-[:AFFECTS {batchCode:b.batchCode,productId:b.productId,unit:b.unit,
+                    quantityCreatedMicros:b.quantityCreatedMicros}]->(b)
                 """,new {c,id,bid=batchId.ToString(),reason,ids})).ConsumeAsync();
             await NotifyAsync(tx,c,"Recall","A recall case has been opened.",id);
-            await OperationsDb.EventAsync(tx,c,uid,id,"recall_started",new {batchId,reason});
+            var metadata=await BatchMetadataAsync(tx,c,batchId.ToString());
+            metadata["reason"]=reason;
+            await OperationsDb.EventAsync(tx,c,uid,id,"recall_started",metadata);
             return await DocumentAsync(tx,c,id,"RecallCase");
         });
 
     public Task<Dictionary<string,object>> RecallActionAsync(string uid,Guid cid,Guid recallId,string type,string notes)
         => RunAsync<Dictionary<string,object>>(uid,cid,QualityRoles,async(tx,c)=>
         {
+            notes ??= "";
             if(!new[]{"BlockInventory","NotifyPartner","ContactRecipient","InspectBatch","ReleaseAfterInspection","DisposeBatch"}.Contains(type))
                 throw new InventoryException(422,"Unknown recall action type.");
             var recall=await OperationsDb.NodeAsync(tx,c,recallId.ToString(),"RecallCase");
@@ -85,23 +104,43 @@ public sealed partial class WorkflowStore
             var id=Guid.NewGuid().ToString();
             await(await tx.RunAsync("""
                 MATCH (r:RecallCase {id:$rid,companyId:$c}) SET r.status='InProgress',r.updatedAt=datetime()
-                CREATE (r)-[:HAS_ACTION]->(:RecallAction {id:$id,companyId:$c,type:$type,notes:$notes,status:'Pending',createdAt:datetime(),updatedAt:datetime()})
-                """,new {c,rid=recallId.ToString(),id,type,notes})).ConsumeAsync();
+                CREATE (r)-[:HAS_ACTION]->(a:RecallAction {id:$id,companyId:$c,type:$type,notes:$notes,status:'Pending',
+                    changeSequence:1,createdAt:datetime(),updatedAt:datetime()})
+                CREATE (a)-[:HAS_CHANGE]->(:RecallActionChange {id:randomUUID(),companyId:$c,sequence:1,
+                    status:'Pending',notes:$notes,actorUserId:$uid,isBaseline:false,createdAt:datetime()})
+                """,new {c,rid=recallId.ToString(),id,type,notes,uid})).ConsumeAsync();
+            var metadata=await BatchMetadataAsync(tx,c,(string)recall["batchId"]);
+            metadata["actionId"]=id;metadata["type"]=type;
+            await OperationsDb.EventAsync(tx,c,uid,recallId.ToString(),"recall_action_created",metadata);
             return new(){{"id",id},{"status","Pending"}};
         });
 
-    public Task<Dictionary<string,object>> UpdateRecallActionAsync(string uid,Guid cid,Guid recallId,Guid actionId,string status,string notes)
+    public Task<Dictionary<string,object>> UpdateRecallActionAsync(string uid,Guid cid,Guid recallId,Guid actionId,string status,string? notes)
         => RunAsync<Dictionary<string,object>>(uid,cid,QualityRoles,async(tx,c)=>
         {
             if(status is not ("Pending" or "Completed" or "Cancelled")) throw new InventoryException(422,"Invalid action status.");
             var recall=await OperationsDb.NodeAsync(tx,c,recallId.ToString(),"RecallCase");
             if((string)recall["status"] is "Resolved" or "Cancelled") throw new InventoryException(409,"Recall is closed.");
-            var rows=await(await tx.RunAsync("""
+            var current=await(await tx.RunAsync("""
                 MATCH (:RecallCase {id:$rid,companyId:$c})-[:HAS_ACTION]->(a:RecallAction {id:$id,companyId:$c})
-                SET a.status=$status,a.notes=$notes,a.updatedAt=datetime() RETURN a.id
-                """,new {c,rid=recallId.ToString(),id=actionId.ToString(),status,notes})).ToListAsync();
-            if(rows.Count==0) throw new InventoryException(404,"Action not found.");
-            await OperationsDb.EventAsync(tx,c,uid,recallId.ToString(),"recall_action_completed",new {actionId,status,notes});
+                RETURN a.status AS status,coalesce(a.notes,'') AS notes
+                """,new {c,rid=recallId.ToString(),id=actionId.ToString()})).ToListAsync();
+            if(current.Count==0) throw new InventoryException(404,"Action not found.");
+            var previousStatus=current[0]["status"].As<string>();var previousNotes=current[0]["notes"].As<string>();
+            var nextNotes=notes??previousNotes;
+            if(previousStatus==status && previousNotes==nextNotes) return new(){{"id",actionId.ToString()},{"status",status}};
+            await(await tx.RunAsync("""
+                MATCH (:RecallCase {id:$rid,companyId:$c})-[:HAS_ACTION]->(a:RecallAction {id:$id,companyId:$c})
+                SET a.status=$status,a.notes=$notes,a.updatedAt=datetime(),a.changeSequence=coalesce(a.changeSequence,0)+1
+                CREATE (a)-[:HAS_CHANGE]->(:RecallActionChange {id:randomUUID(),companyId:$c,sequence:a.changeSequence,
+                    previousStatus:$previousStatus,status:$status,previousNotes:$previousNotes,notes:$notes,
+                    actorUserId:$uid,isBaseline:false,createdAt:datetime()})
+                """,new {c,rid=recallId.ToString(),id=actionId.ToString(),status,notes=nextNotes,previousStatus,previousNotes,uid})).ConsumeAsync();
+            var eventType=previousStatus==status?"recall_action_updated":status switch
+            { "Completed"=>"recall_action_completed","Cancelled"=>"recall_action_cancelled",_=>"recall_action_reopened" };
+            var metadata=await BatchMetadataAsync(tx,c,(string)recall["batchId"]);
+            metadata["actionId"]=actionId;metadata["previousStatus"]=previousStatus;metadata["status"]=status;
+            await OperationsDb.EventAsync(tx,c,uid,recallId.ToString(),eventType,metadata);
             return new(){{"id",actionId.ToString()},{"status",status}};
         });
 
@@ -110,23 +149,27 @@ public sealed partial class WorkflowStore
         {
             var id=recallId.ToString();var recall=await OperationsDb.NodeAsync(tx,c,id,"RecallCase");
             if((string)recall["status"]=="Resolved") return await DocumentAsync(tx,c,id,"RecallCase");
+            if((string)recall["status"]=="Cancelled") throw new InventoryException(409,"Cancelled recall cannot be resolved.");
             var pending=await(await tx.RunAsync("""
                 MATCH (:RecallCase {id:$id,companyId:$c})-[:HAS_ACTION]->(a:RecallAction {companyId:$c,status:'Pending'}) RETURN count(a) AS count
                 """,new {c,id})).ToListAsync();
             if(pending[0]["count"].As<long>()>0) throw new InventoryException(409,"Complete or cancel all pending actions first.");
             await(await tx.RunAsync("MATCH (r:RecallCase {id:$id,companyId:$c}) SET r.status='Resolved',r.resolvedAt=datetime(),r.updatedAt=datetime()",new {c,id})).ConsumeAsync();
-            await OperationsDb.EventAsync(tx,c,uid,id,"recall_resolved",new {id});
+            await OperationsDb.EventAsync(tx,c,uid,id,"recall_resolved",await BatchMetadataAsync(tx,c,(string)recall["batchId"]));
             return await DocumentAsync(tx,c,id,"RecallCase");
         });
 
     public Task<Dictionary<string,object>> CloseIncidentAsync(string uid,Guid cid,Guid incidentId,string notes)
         => RunAsync<Dictionary<string,object>>(uid,cid,QualityRoles,async(tx,c)=>
         {
-            await OperationsDb.NodeAsync(tx,c,incidentId.ToString(),"QualityIncident");
+            var incident=await OperationsDb.NodeAsync(tx,c,incidentId.ToString(),"QualityIncident");
+            if((string)incident["status"]=="Closed") return await DocumentAsync(tx,c,incidentId.ToString(),"QualityIncident");
             await(await tx.RunAsync("""
                 MATCH (i:QualityIncident {id:$id,companyId:$c}) SET i.status='Closed',i.closeNotes=$notes,i.updatedAt=datetime()
                 """,new {c,id=incidentId.ToString(),notes})).ConsumeAsync();
-            await OperationsDb.EventAsync(tx,c,uid,incidentId.ToString(),"incident_closed",new {notes});
+            var metadata=await BatchMetadataAsync(tx,c,(string)incident["batchId"]);
+            metadata["notes"]=notes;
+            await OperationsDb.EventAsync(tx,c,uid,incidentId.ToString(),"incident_closed",metadata);
             return await DocumentAsync(tx,c,incidentId.ToString(),"QualityIncident");
         });
 

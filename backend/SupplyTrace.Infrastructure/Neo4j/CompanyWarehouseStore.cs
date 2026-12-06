@@ -16,7 +16,7 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
             CREATE (u)-[:MEMBER_OF {role: 'Owner', active: true}]->(c)
             RETURN c {.*, createdAt: toString(c.createdAt), updatedAt: toString(c.updatedAt)} AS item
             """, new { userId, id = Guid.NewGuid().ToString(), name, email, registrationCode, phone,
-                description, now = DateTimeOffset.UtcNow.ToString("O") }, true);
+                description, now = DateTimeOffset.UtcNow.ToString("O") }, true, "company_registered", userId);
     }
 
     public Task<Dictionary<string, object>?> GetCompanyAsync(Guid companyId) => QueryAsync("""
@@ -25,14 +25,14 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
         """, new { companyId = companyId.ToString() }, false);
 
     public Task<Dictionary<string, object>?> CreateWarehouseAsync(
-        Guid companyId, string name, string address) => QueryAsync("""
+        string userId, Guid companyId, string name, string address) => QueryAsync("""
         MATCH (c:Company {id: $companyId})
         CREATE (c)-[:HAS_WAREHOUSE]->(w:Warehouse {
             id: $id, companyId: $companyId, name: $name, address: $address,
             status: 'Active', createdAt: datetime($now), updatedAt: datetime($now)})
         RETURN w {.*, createdAt: toString(w.createdAt), updatedAt: toString(w.updatedAt)} AS item
         """, new { companyId = companyId.ToString(), id = Guid.NewGuid().ToString(), name,
-            address, now = DateTimeOffset.UtcNow.ToString("O") }, true);
+            address, now = DateTimeOffset.UtcNow.ToString("O") }, true, "warehouse_created", userId);
 
     public Task<Dictionary<string, object>?> GetWarehouseAsync(Guid companyId, Guid warehouseId)
         => QueryAsync("""
@@ -94,7 +94,8 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
         RETURN w { .id } AS item
         """, new { userId, companyId = companyId.ToString(), warehouseId = warehouseId.ToString() }, true);
 
-    private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write)
+    private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write,
+        string? eventType = null, string? actorUserId = null)
     {
         await using var session = driver.AsyncSession(config => config
             .WithDatabase(options.Value.Database)
@@ -106,7 +107,14 @@ public sealed class CompanyWarehouseStore(IDriver driver, IOptions<Neo4jOptions>
                 await OperationsDb.LockCompanyAsync(transaction, cid);
             var cursor = await transaction.RunAsync(query, parameters);
             var records = await cursor.ToListAsync();
-            return records.Count == 0 ? null : records[0]["item"].As<Dictionary<string, object>>();
+            var result = records.Count == 0 ? null : records[0]["item"].As<Dictionary<string, object>>();
+            if (result is not null && eventType is not null)
+            {
+                var company = (string)result.GetValueOrDefault("companyId", result["id"]);
+                await OperationsDb.EventAsync(transaction, company, actorUserId!, (string)result["id"], eventType,
+                    new { entityId = result["id"] });
+            }
+            return result;
         }
 
         return write

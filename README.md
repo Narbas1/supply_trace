@@ -2,7 +2,7 @@
 
 Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, partijų likučiai, gamyba, siuntos, kokybės incidentai ir partnerių informavimas.
 
-**Būsenos auditas: 2026-12-06.** Backend kodas apima daugumą suplanuotų modulių. Tai dar nėra patvirtinimas, kad visas backend užbaigtas: naujausių modulių integracinis patikrinimas liko nutrauktas. Dabartinis `dotnet build backend/SupplyTrace.Api --no-restore --nologo` praėjo su 0 klaidų ir 0 įspėjimų. Šio dokumentavimo metu integraciniai testai ir veikiančios paslaugos nebuvo tikrinami.
+**Būsenos atnaujinimas: 2026-12-06.** Pilna dabartinė backend integracinė suite praėjo su tikromis izoliuotomis Neo4j, Redis ir ClickHouse DB. Build: 0 klaidų, 0 įspėjimų. Patikrinti tikslūs analitikos raportų / dashboard skaičiai, recall snapshot ir veiksmų istorija bei legacy migracija. Tai nėra viso backend užbaigimo deklaracija: partnerių ribiniai atvejai, CSV kontraktas ir kiti [BACKLOG](docs/BACKLOG.md) darbai lieka. Testuotas host API su Compose DB; pilnas API konteinerio scenarijus dar atskiras patikrinimas.
 
 ## Dokumentacija
 
@@ -37,7 +37,7 @@ database/                     Neo4j ir ClickHouse migracijos
 docs/                         projekto dokumentacija
 ```
 
-Verslo logika šiuo metu daugiausia yra Infrastructure saugyklose; suplanuotas Domain/Application sluoksnių atskyrimas dar neatliktas. Pilno teksto paieškos nėra. Kurso alternatyva pasirinkta analitika su ClickHouse; jos viso scenarijaus veikimą dar reikia patvirtinti.
+Verslo logika šiuo metu daugiausia yra Infrastructure saugyklose; suplanuotas Domain/Application sluoksnių atskyrimas dar neatliktas. Pilno teksto paieškos nėra. Kurso alternatyva pasirinkta analitika su ClickHouse; jos įvykių perdavimas ir raportai patikrinti integracinėje suite. Frontend grafikai dar neįgyvendinti.
 
 ## Greitas paleidimas su Docker
 
@@ -53,4 +53,6 @@ Compose naudoja savo Neo4j bazę `neo4j` ir atskirą volume. Tai nėra Neo4j Des
 
 ## Nuo ko tęsti
 
-Pirmiausia patvirtinti visą dabartinį integracinį scenarijų izoliuotoje DB, sutvarkyti analitikos įvykių pilnumą bei atšaukimų ir dalijimosi ribinius atvejus. Tuomet pridėti atkuriamus demonstracinius duomenis ir automatinius CI patikrinimus. Konkretūs darbai yra [BACKLOG](docs/BACKLOG.md); frontend yra atskiras likęs sistemos komponentas.
+Patikrintą backend bazę galima atkurti komanda `python scripts/test_backend.py` (veikiantis Docker Desktop, .NET 10, Python 3). Ji sukuria atskirą Compose projektą su laisvais prievadais ir naujais DB volumes, paleidžia build bei visą suite, išsaugo įrodymus `backend/SupplyTrace.Api/obj/integration/<run-id>/` ir sustabdo testų konteinerius. DB volumes išlieka; vietinė `.env` ir Desktop DB nenaudojamos. Testai nėra demonstracinis seed.
+
+Toliau – dalijimosi ribiniai atvejai, CSV / API kontrakto spragos, atkuriami demonstraciniai duomenys ir CI. Konkretūs darbai yra [BACKLOG](docs/BACKLOG.md); frontend yra atskiras likęs sistemos komponentas.

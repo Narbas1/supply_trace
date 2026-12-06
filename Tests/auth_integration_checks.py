@@ -28,7 +28,12 @@ def call(path, body=None, token=None, method=None):
             raw = response.read()
             return response.status, json.loads(raw) if raw else None
     except urllib.error.HTTPError as error:
-        return error.code, None
+        raw = error.read()
+        try:
+            problem = json.loads(raw) if raw else None
+        except ValueError:
+            problem = None
+        return error.code, problem
 
 def altered_token(token, key, **claims):
     header, payload, _ = token.split('.')
@@ -59,6 +64,17 @@ def main():
                 time.sleep(.5)
             else:
                 raise AssertionError('API startup timed out')
+            if os.getenv('TEST_EXPECT_CLICKHOUSE') == '1':
+                status, ready = call('/health/ready')
+                assert status == 200 and ready['neo4j'] and ready['clickhouse'], (status, ready)
+                if os.getenv('TEST_EXPECT_REDIS') == '1':
+                    assert ready['redis'], ready
+                print('PASS: readiness confirms real Neo4j, ClickHouse and configured Redis')
+            from swagger_contract_checks import check_contract
+            status, swagger = call('/swagger/v1/swagger.json')
+            assert status == 200
+            check_contract(swagger)
+            print('PASS: Swagger workflow contract')
             assert call('/api/v1/auth/me')[0] == 401
             assert call('/api/v1/companies', {'name':'Unauthorized','email':'test@example.invalid'})[0] == 401
             assert call('/api/v1/auth/register', {'email':'bad','password':'short','name':' '})[0] == 400
@@ -139,6 +155,10 @@ def main():
             check_workflows(call, company_path, token, token2)
             from completion_checks import check_completion
             check_completion(call, company_path, token, token2)
+            from analytics_recall_checks import check_analytics_recalls
+            check_analytics_recalls(call, token, token2)
+            from upgrade_checks import check_upgrade
+            check_upgrade(call, token)
 
             assert call('/api/v1/auth/logout', {}, token)[0] == 204
             assert call('/api/v1/auth/me', token=token)[0] == 401

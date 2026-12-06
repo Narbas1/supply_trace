@@ -178,7 +178,7 @@ public sealed class InventoryStore(IDriver driver, IOptions<Neo4jOptions> option
                         eventType:'goods_received', actorUserId:$userId, occurredAt:datetime(), status:'Pending',
                         warehouseId:$warehouseId, supplierId:$supplierId, metadataJson:$metadataJson})
                     """, new { cid, rid, userId, warehouseId, supplierId = (string)receipt["supplierId"],
-                        metadataJson = System.Text.Json.JsonSerializer.Serialize(lines) })).ConsumeAsync();
+                        metadataJson = OperationsDb.EventMetadata(new { supplierId = receipt["supplierId"], warehouseId, lines }) })).ConsumeAsync();
                 return await ReceiptAsync(tx, cid, rid);
             });
         }

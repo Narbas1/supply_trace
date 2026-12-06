@@ -9,28 +9,28 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Dabartinio API build, `dotnet build backend/SupplyTrace.Api --no-restore --nologo` | Šio audito metu sėkmingas: 0 warnings, 0 errors. DB veikimo nepatvirtina. |
 | Ankstesni bazinių modulių integraciniai paleidimai | Buvo patikrinti JWT, katalogai, priėmimas, gamyba, siuntos, trace, pakartojimai, likučių konkurencija ir Redis scenarijai. Tai ankstesnės būsenos įrodymai, ne naujausios versijos regresijos rezultatas. |
 | Ankstesnis Compose paruošimas | Image build ir DB paslaugų healthchecks buvo sėkmingi; API konteineris startavo. Pilnas HTTP scenarijus nepatvirtintas. |
-| Naujausios versijos integracinis paleidimas | Darbas nutrauktas prieš gaunant rezultatą. Nei PASS, nei FAIL negalima priskirti. |
-| Dokumentavimo darbai | Veikiančių DB būklė nevertinta; testiniai duomenys nekurti. |
+| Naujausios versijos integracinis paleidimas | `python scripts/test_backend.py` PASS: fresh Compose DB, host API, visa suite su Redis/ClickHouse, tikslūs raportų skaičiai, recall ir legacy scenarijai. Versijos, laikas ir logų vieta – TEST_PLAN. |
+| Ankstesnė klaida | Pradinis paleidimas aptiko lokalės veikiamą decimal Range validaciją; pataisyta invariantinė limitų / reikšmių interpretacija, pakartota suite PASS. |
 
 ## Modulių apžvalga
 
 | Modulis | Kas jau yra | Kas lieka |
 | --- | --- | --- |
-| Autentifikacija | Registracija, password hash, JWT, sesijos tikrinimas, logout, auth rate limit | Dabartinės versijos regresija; refresh/reset/email patvirtinimas nėra įgyvendinti ir nėra bazinės užduoties sąlyga |
+| Autentifikacija | Registracija, password hash, JWT, sesijos tikrinimas, logout, auth rate limit; suite PASS | Refresh/reset/email patvirtinimas nėra įgyvendinti ir nėra bazinės užduoties sąlyga |
 | Įmonės ir katalogai | Įmonė su Owner, narystės, sandėliai, produktai, išoriniai partneriai, archyvavimas | CRUD audito aprėptis; naujo partnerių redagavimo regresija |
-| Narystės | Kvietimų token hash, priėmimas, rolės keitimas, pašalinimas | Integracija nepatvirtinta; tik viena rolė narystei; kvietimų el. laiškų siuntimo nėra |
-| Atsargos | Priėmimas, partijos, likučiai, judėjimų žurnalas | Naujų pervežimų regresija ir vienodas kiekių API formatas |
-| Gamyba ir siuntos | BOM versijos, tikslus sunaudojimas, kilmė, išsiuntimas, pristatymas | Naujausios versijos konkurencijos regresija |
+| Narystės | Kvietimų token hash, priėmimas, rolės keitimas, pašalinimas; suite PASS | Tik viena rolė narystei; pilna permission matrix ir kvietimų ribiniai atvejai; kvietimų el. laiškų siuntimo nėra |
+| Atsargos | Priėmimas, partijos, likučiai, judėjimų žurnalas, idempotentiniai pervežimai; suite PASS | Pervežimų konkurencija ir vienodas kiekių API formatas |
+| Gamyba ir siuntos | BOM versijos, tikslus sunaudojimas, kilmė, išsiuntimas, pristatymas; konkurencijos / rollback suite PASS | Platesnė apkrova ir papildomi ribiniai scenarijai |
 | Atsekamumas | Upstream/downstream, poveikis likučiams ir siuntoms, blokavimas, Redis | Nukirpimo, didelio grafo ir duomenų apimties ribų testai |
-| Kokybė ir recalls | Incidentai, recall bylos, veiksmų užduotys, uždarymas, atblokavimas | Nauji keliai nepatvirtinti; veiksmų istorijos / įvykių semantikos spragos |
+| Kokybė ir recalls | Incidentai, affected-batch snapshot, užduočių istorija, tikslūs perėjimų įvykiai, uždarymas ir saugus release; suite PASS | Partnerių kelių įmonių ribiniai scenarijai |
 | Partnerystės | Prašymai, patvirtinimas, atšaukimas, riboti TransferLink, perspėjimų propagavimas | Daugiažingsnė izoliacija, vėlyvi ryšiai, pakartotinis leidimas, pilnas scenarijus |
-| Analitika | Outbox worker, ClickHouse schema, 7 raportai, filtrai, CSV | Įvykių pilnumas, replay/gedimų testai, CSV ribos; dashboard dar operacinis |
-| Eksploatavimas | Compose, Dockerfile, secrets konfigūracija, healthchecks | CI, seed, pilnas švarios aplinkos įrodymas ir atkūrimo procedūros |
+| Analitika | Outbox worker, payload v1, 7 raportai ir analitinis dashboard, filtrai / laiko grupavimas; tikslių skaičių suite PASS; CSV yra | Replay/gedimų testai, CSV ribos; frontend dar nėra |
+| Eksploatavimas | Compose, Dockerfile, secrets konfigūracija, healthchecks; izoliuotas fresh DB testų runner ir logai | CI, demo seed, API konteinerio pilnas HTTP scenarijus ir atkūrimo procedūros |
 | Frontend | Direktorijų vieta | Veikianti klientinė dalis neįgyvendinta |
 
 ## FR atitiktis
 
-Žymėjimas: **K** – funkcija yra kode, bet šio audito metu iš naujo netestuota; **D** – dalinė; **N** – nėra. K nėra bendras „užbaigta ir patikrinta“ įvertinimas. Naujausi completion moduliai ypač reikalauja integracinio patvirtinimo.
+Žymėjimas: **K** – funkcija yra kode; **D** – dalinė; **N** – nėra. K savaime nereiškia visų galimų scenarijų aprėpties. Dabartinė suite praėjo; konkretūs patikrinti scenarijai ir likusi aprėptis nurodyti TEST_PLAN.
 
 | FR | Sritis | Būsena | Pastaba |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-13 | Priėmimas | K | Draft → Confirmed |
 | FR-14 | Partijos | K | Vidinis kodas ir tiekėjo kodas |
 | FR-15 | Likučiai | K | Pagal įmonę, sandėlį, partiją |
-| FR-16 | Judėjimai ir neneigiami likučiai | K | Atominės operacijos; būtina dabartinė konkurencijos regresija |
+| FR-16 | Judėjimai ir neneigiami likučiai | K | Gamybos / dispatch konkurencija ir rollback patikrinti; pervežimų konkurencija dar papildytina |
 | FR-17 | Pervežimas tarp sandėlių | K | Naujas Draft → Confirmed kelias |
 | FR-18 | Pirkimo užsakymai | N | Pasirenkama plėtra; priėmimas veikia be PO |
 | FR-19 | Dalinis PO priėmimas | N | Pasirenkama plėtra, priklauso nuo FR-18 |
@@ -71,15 +71,15 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-35 | Upstream ir downstream | K | Atskiri API |
 | FR-36 | Paveikti likučiai, siuntos, gavėjai | K | Konservatyvus partijų poveikis, `truncated` |
 | FR-37 | Atsargų blokavimas | K | Available → Blocked ir ledger |
-| FR-38 | Recall byla | D | Sukuriama su AFFECTS snapshot; detail negrąžina paveiktų partijų sąrašo |
+| FR-38 | Recall byla | K | Detail grąžina affectedBatches; naujų bylų snapshot ir legacy žymėjimas patikrinti |
 | FR-39 | Perspėjimų perdavimas | D | Yra eilė ir dedup; 3 įmonių grandinė nepatvirtinta |
-| FR-40 | Recall veiksmų istorija | D | Užduotys ir statusai yra; pilna nekintama pakeitimų istorija ir teisingi įvykiai neužbaigti |
+| FR-40 | Recall veiksmų istorija | K | Nekintami HAS_CHANGE įrašai, teisingi įvykiai, no-op ir legacy baseline patikrinti |
 | FR-41 | Redis impact cache | K | Cache-aside |
 | FR-42 | Kitų agregacijų cache | K | Dashboard, upstream |
-| FR-43 | TTL / hit / miss / invalidacija | K | graphVersion raktai, BYPASS; reikalinga dabartinė regresija |
-| FR-44 | Outbox į ClickHouse | D | Worker yra; pilnas delivery/retry/replay scenarijus nepatvirtintas |
-| FR-45 | Analitiniai raportai | D | 7 tipai ir filtrai; trūksta dalies įvykių / metadata |
-| FR-46 | Analitinis dashboard | D | `/dashboard` skaito Neo4j; ClickHouse report API yra, analitinis dashboard nesujungtas |
+| FR-43 | TTL / hit / miss / invalidacija | K | graphVersion raktai; HIT/MISS ir bazinė invalidacija praėjo; platesni gedimų / TTL režimai atskiri |
+| FR-44 | Outbox į ClickHouse | D | Realus delivery ir legacy payload patikrinti; gedimų / retry / replay scenarijai dar nepatvirtinti |
+| FR-45 | Analitiniai raportai | K | 7 tipai, product/supplier/eventType ir day/week/month; tikslūs skaičiai bei legacy payload patikrinti |
+| FR-46 | Analitinis dashboard | D | ClickHouse `/analytics/dashboard` API ir tikslūs skaičiai yra; frontend dar neįgyvendintas |
 | FR-47 | Filtrai ir puslapiavimas | D | Dauguma sąrašų puslapiuojami; nevienodas paieškos/filtrų padengimas |
 | FR-48 | API dokumentacija | D | Swagger ir maršrutų katalogas yra; dictionary atsakymų OpenAPI schemos silpnos |
 | FR-49 | Validacija ir klaidos | D | DTO validacija ir ProblemDetails; 400/422 bei atsakymų kontraktai nevienodi |
@@ -90,6 +90,6 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 
 ## Kurso bendrieji reikalavimai
 
-Backend ir API yra, frontend dar reikia. Neo4j atitinka operacinės nereliacinės DB reikalavimą; duomenų modelis apima daug esybių ir ryšių. Redis realiai naudojamas brangioms užklausoms. Git repozitorija yra. Analitikos alternatyvos kodas su ClickHouse yra, bet jos demonstravimui dar reikia patvirtinto įvykių perdavimo ir raportų scenarijaus. Elasticsearch/OpenSearch/Solr nėra; abu alternatyvius reikalavimus įgyvendinti neprivaloma.
+Backend ir API yra, frontend dar reikia. Neo4j atitinka operacinės nereliacinės DB reikalavimą; duomenų modelis apima daug esybių ir ryšių. Redis realiai naudojamas brangioms užklausoms. Git repozitorija yra. ClickHouse įvykių perdavimas ir raportų scenarijus patikrinti su tikromis DB; frontend demonstracijai dar reikia. Elasticsearch/OpenSearch/Solr nėra; abu alternatyvius reikalavimus įgyvendinti neprivaloma.
 
 Kitas darbas: [prioritetinis backlog](BACKLOG.md). Testų failų buvimas nėra jų sėkmingo vykdymo įrodymas.

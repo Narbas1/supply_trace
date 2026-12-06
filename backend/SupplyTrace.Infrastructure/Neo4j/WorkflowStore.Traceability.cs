@@ -91,9 +91,9 @@ public sealed partial class WorkflowStore
                     status:'Open', createdAt:datetime(), updatedAt:datetime(), createdBy:$uid})
                 CREATE (i)-[:AFFECTS]->(b)
                 """, new { c, id, bid = batchId.ToString(), reason, uid })).ConsumeAsync();
-            var batch=await OperationsDb.NodeAsync(tx,c,batchId.ToString(),"Batch");
-            var received=await (await tx.RunAsync("MATCH (r:GoodsReceipt {companyId:$c})-[:HAS_LINE]->(:GoodsReceiptLine)-[:RECEIVED_BATCH]->(b:Batch {id:$bid,companyId:$c}) RETURN r.supplierId AS supplier",new {c,bid=batchId.ToString()})).ToListAsync();
-            await OperationsDb.EventAsync(tx, c, uid, id, "quality_incident_created", new { batchId, reason,productId=batch["productId"],supplierId=received.Count>0?received[0]["supplier"].As<string>():"" });
+            var metadata = await BatchMetadataAsync(tx,c,batchId.ToString());
+            metadata["reason"] = reason;
+            await OperationsDb.EventAsync(tx, c, uid, id, "quality_incident_created", metadata);
             await PropagateQualityAsync(tx,c,batchId.ToString(),id);
             return await DocumentAsync(tx, c, id, "QualityIncident");
         });

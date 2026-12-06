@@ -27,7 +27,8 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
             SET n = $fields, n.id=$id, n.companyId=$companyId, n.status='Active',
                 n.createdAt=datetime(), n.updatedAt=datetime()
             RETURN n {.*, createdAt:toString(n.createdAt), updatedAt:toString(n.updatedAt)} AS item
-            """, new { userId, companyId = companyId.ToString(), id = Guid.NewGuid().ToString(), fields }, true);
+            """, new { userId, companyId = companyId.ToString(), id = Guid.NewGuid().ToString(), fields }, true,
+                product ? "product_created" : null, userId);
     }
 
     public Task<Dictionary<string, object>?> GetAsync(string userId, Guid companyId, Guid id, bool product)
@@ -107,7 +108,8 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
         RETURN n { .id } AS item
         """, new { userId, companyId = companyId.ToString(), id = id.ToString() }, true);
 
-    private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write)
+    private async Task<Dictionary<string, object>?> QueryAsync(string query, object parameters, bool write,
+        string? eventType = null, string? actorUserId = null)
     {
         await using var session = Session();
         async Task<Dictionary<string, object>?> Execute(IAsyncQueryRunner tx)
@@ -115,7 +117,11 @@ public sealed class CatalogStore(IDriver driver, IOptions<Neo4jOptions> options)
             if (write && parameters.GetType().GetProperty("companyId")?.GetValue(parameters) is string cid)
                 await OperationsDb.LockCompanyAsync(tx, cid);
             var rows = await (await tx.RunAsync(query, parameters)).ToListAsync();
-            return rows.Count == 0 ? null : rows[0]["item"].As<Dictionary<string, object>>();
+            var result = rows.Count == 0 ? null : rows[0]["item"].As<Dictionary<string, object>>();
+            if (result is not null && eventType is not null)
+                await OperationsDb.EventAsync(tx, (string)result["companyId"], actorUserId!, (string)result["id"], eventType,
+                    new { productId = result["id"], unit = result["unit"] });
+            return result;
         }
         return write ? await session.ExecuteWriteAsync(tx => Execute(tx))
             : await session.ExecuteReadAsync(tx => Execute(tx));

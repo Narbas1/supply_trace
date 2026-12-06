@@ -28,7 +28,8 @@ def check_inventory(call, company_path, token, other_token):
     for invalid in [body([]), body([None]), body([line(quantity=0)]), body([line(quantity=-1)]),
                     body([line(quantity=0.0000001)]), body([line(), line()])]:
         assert call(prefix, invalid, token)[0] == 400
-    assert call(prefix, body([line(quantity=1.5)]), token)[0] == 422
+    fractional_pieces = call(prefix, body([line(quantity=1.5)]), token)
+    assert fractional_pieces[0] == 422, fractional_pieces
     assert call(prefix, dict(body(), supplierId=customer['id']), token)[0] == 409
     assert call(prefix, dict(body(), warehouseId=str(uuid.uuid4())), token)[0] == 404
     initial_batches = total('/batches')

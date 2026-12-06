@@ -50,7 +50,7 @@ public sealed class AnalyticsWorker(IDriver driver,IOptions<Neo4jOptions> option
             {
                 var metadata=e["metadata"].As<string>();using var json=JsonDocument.Parse(metadata);var root=json.RootElement;
                 string Str(string key)=>root.ValueKind==JsonValueKind.Object&&root.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()!:"";
-                long quantity=root.ValueKind==JsonValueKind.Object&&root.TryGetProperty("quantityMicros",out var q)&&q.TryGetInt64(out var number)?number:0;
+                long quantity=root.ValueKind==JsonValueKind.Object&&root.TryGetProperty("quantityMicros",out var q)&&q.ValueKind==JsonValueKind.Number&&q.TryGetInt64(out var number)?number:0;
                 var stamp=e["time"].As<string>().Split('[')[0];var time=DateTimeOffset.Parse(stamp,CultureInfo.InvariantCulture);
                 rows.Add(new(){{"event_id",e["id"].As<string>()},{"company_id",e["company"].As<string>()},{"event_type",e["type"].As<string>()},
                     {"occurred_at",time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture)},

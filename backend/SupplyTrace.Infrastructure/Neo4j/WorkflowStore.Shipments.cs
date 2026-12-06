@@ -41,15 +41,15 @@ public sealed partial class WorkflowStore
             var status = (string)shipment["status"];
             if (deliver ? status == "Delivered" : status is "Dispatched" or "Delivered") return await DocumentAsync(tx, c, id, "Shipment");
             if (deliver ? status != "Dispatched" : status != "Draft") throw new InventoryException(409, "Invalid shipment status transition.");
+            var lines = await (await tx.RunAsync("""
+                MATCH (:Shipment {id:$id, companyId:$c})-[:HAS_LINE]->(l:ShipmentLine {companyId:$c})
+                RETURN properties(l) AS item ORDER BY l.lineNumber
+                """, new { c, id })).ToListAsync(r => r["item"].As<Dictionary<string, object>>());
+            if (lines.Count == 0) throw new InventoryException(409, "Shipment has no lines.");
             if (!deliver)
             {
                 var recipient = await OperationsDb.NodeAsync(tx, c, (string)shipment["recipientId"], "ExternalPartner"); OperationsDb.Active(recipient);
                 if ((string)recipient["partnerType"] is not ("Customer" or "Both")) throw new InventoryException(409, "Recipient is no longer a customer.");
-                var lines = await (await tx.RunAsync("""
-                    MATCH (:Shipment {id:$id, companyId:$c})-[:HAS_LINE]->(l:ShipmentLine {companyId:$c})
-                    RETURN properties(l) AS item ORDER BY l.lineNumber
-                    """, new { c, id })).ToListAsync(r => r["item"].As<Dictionary<string, object>>());
-                if (lines.Count == 0) throw new InventoryException(409, "Shipment has no lines.");
                 foreach (var line in lines)
                     await MoveAsync(tx, c, uid, id, (string)shipment["warehouseId"], (string)line["batchId"], Convert.ToInt64(line["quantityMicros"]), "ShipmentDispatched");
             }
@@ -57,7 +57,9 @@ public sealed partial class WorkflowStore
             await (await tx.RunAsync($$"""
                 MATCH (s:Shipment {id:$id, companyId:$c}) SET s.status=$status, s.{{timeField}}=datetime(), s.updatedAt=datetime()
                 """, new { c, id, status = deliver ? "Delivered" : "Dispatched" })).ConsumeAsync();
-            await OperationsDb.EventAsync(tx, c, uid, id, deliver ? "shipment_delivered" : "shipment_dispatched", new { shipmentId = id, warehouseId = shipment["warehouseId"], recipientId = shipment["recipientId"] });
+            foreach (var line in lines)
+                line["supplierId"] = (await BatchMetadataAsync(tx,c,(string)line["batchId"]))["supplierId"];
+            await OperationsDb.EventAsync(tx, c, uid, id, deliver ? "shipment_delivered" : "shipment_dispatched", new { shipmentId = id, warehouseId = shipment["warehouseId"], recipientId = shipment["recipientId"], lines });
             return await DocumentAsync(tx, c, id, "Shipment");
         });
 }

@@ -1,4 +1,5 @@
 using Neo4j.Driver;
+using System.Text.Json;
 
 namespace SupplyTrace.Infrastructure.Neo4j;
 
@@ -47,5 +48,13 @@ internal static class OperationsDb
             CREATE (:AuditEntry {id:randomUUID(), companyId:$cid, actorUserId:$uid, entityId:$entityId, action:$action, createdAt:datetime()})
             CREATE (:OutboxEvent {id:randomUUID(), companyId:$cid, actorUserId:$uid, entityId:$entityId, eventType:$action,
                 occurredAt:datetime(), status:'Pending', metadataJson:$json})
-            """, new { cid, uid, entityId, action, json = System.Text.Json.JsonSerializer.Serialize(payload) })).ConsumeAsync();
+            """, new { cid, uid, entityId, action, json = EventMetadata(payload) })).ConsumeAsync();
+
+    // New events always have an object payload. Readers retain support for legacy receipts (arrays).
+    public static string EventMetadata(object payload)
+    {
+        var metadata = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(JsonSerializer.Serialize(payload))!;
+        metadata["schemaVersion"] = JsonSerializer.SerializeToElement(1);
+        return JsonSerializer.Serialize(metadata);
+    }
 }

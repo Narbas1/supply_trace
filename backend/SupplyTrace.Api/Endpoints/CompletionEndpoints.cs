@@ -64,10 +64,10 @@ public static class CompletionEndpoints
         g.MapGet("/transfers/links/{id:guid}",async(Guid companyId,Guid id,WorkflowStore s,ClaimsPrincipal u)=>Results.Ok(await s.GetLinkAsync(Uid(u),companyId,id))).WithTags("Partnerships");
         g.MapGet("/notifications",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u,int page=1,int pageSize=20)=>Page(page,pageSize)?Results.Ok(await s.NotificationsAsync(Uid(u),page,pageSize,companyId)):BadPage()).WithTags("Notifications");
         g.MapGet("/audit-logs",async(Guid companyId,WorkflowStore s,ClaimsPrincipal u,int page=1,int pageSize=20)=>Page(page,pageSize)?Results.Ok(await s.OperationalListAsync(Uid(u),companyId,"audit",page,pageSize)):BadPage()).WithTags("Audit");
-        g.MapGet("/analytics/{report}",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null)=>Results.Json(await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString()))).WithTags("Analytics");
-        g.MapGet("/analytics/export",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null)=>
+        g.MapGet("/analytics/{report}",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day")=>Results.Json(await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity))).WithTags("Analytics");
+        g.MapGet("/analytics/export",async(Guid companyId,string report,DateTimeOffset from,DateTimeOffset to,AnalyticsClient analytics,Guid? productId=null,Guid? supplierId=null,string? eventType=null,string granularity="day")=>
         {
-            var data=await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString());
+            var data=await analytics.ReportAsync(companyId,report,from,to,productId?.ToString(),supplierId?.ToString(),eventType,granularity);
             var rows=data.GetProperty("items").EnumerateArray().ToList();
             static string Cell(string v)=>"\""+(v.Length>0&&"=+-@".Contains(v[0])?"'":"")+v.Replace("\"","\"\"")+"\"";
             var header=rows.Count==0?Array.Empty<string>():rows[0].EnumerateObject().Select(p=>p.Name).ToArray();

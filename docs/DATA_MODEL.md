@@ -83,6 +83,8 @@ Upstream/downstream numatytos ribos: depth 10, nodes 300; maksimaliai depth 10 i
 
 ## Schemos failai
 
-001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications ir papildomi indeksai. Visi paleidžiami automatiškai, ne tik 002–006.
+001 – Company/Warehouse; 002 – User/AuthSession; 003 – Product/ExternalPartner; 004 – receipts/batches/balances/movements/audit/outbox; 005 – BOM/production/shipments/incidents; 006 – invitations/transfers/recalls/partnerships/links/notifications ir papildomi indeksai; 007 – RecallActionChange ir idempotentinis senų veiksmų dabartinės būsenos išsaugojimas. Visi paleidžiami automatiškai.
+
+`RecallCase-[:AFFECTS]->Batch` naujose bylose saugo partijos kodo, produkto, vieneto ir pradinio kiekio snapshot. `RecallAction-[:HAS_CHANGE]->RecallActionChange` saugo ankstesnį / naują statusą ir pastabas, veikėją bei monotonišką sekos numerį vienai užduočiai. Atnaujinimas ir istorija įrašomi vienoje transakcijoje, įgijus įmonės užraktą. Ankstesnė istorija neperrašoma. Legacy įrašai aiškiai pažymėti `isBaseline`; istorijos nebuvimas nelaikomas įrodymu, kad nebuvo pakeitimų.
 
 ClickHouse `001_events.sql` kuria analitinių įvykių ReplacingMergeTree lentelę: event/company UUID, event_type, UTC laikas, entity/actor/supplier/product, quantity_micros, unit, metadata_json. Mėnesiniai partitions, rikiavimas company/event ID. Raportai naudoja FINAL. Tai atskira analitinė projekcija, ne operacinių atsargų tiesos šaltinis.

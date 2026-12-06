@@ -87,7 +87,7 @@ public static class CompanyWarehouseEndpoints
             if (role is not ("Owner" or "Admin")) return Results.Forbid();
             var errors = Validate(request);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            var warehouse = await store.CreateWarehouseAsync(companyId, request.Name.Trim(), request.Address.Trim());
+            var warehouse = await store.CreateWarehouseAsync(user.FindFirstValue("sub")!, companyId, request.Name.Trim(), request.Address.Trim());
             return warehouse is null ? Results.NotFound() : Results.Created(
                 $"/api/v1/companies/{companyId}/warehouses/{warehouse["id"]}", warehouse);
         });

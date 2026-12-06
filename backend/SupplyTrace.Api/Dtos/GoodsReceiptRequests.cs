@@ -13,4 +13,5 @@ public sealed record GoodsReceiptLineRequest(
     Guid ProductId,
     [property: Required, StringLength(80)] string BatchCode,
     [property: Required, StringLength(120)] string SourceBatchCode,
-    [property: Range(typeof(decimal), "0.000001", "1000000000")] decimal Quantity);
+    [property: Range(typeof(decimal), "0.000001", "1000000000",
+        ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal Quantity);

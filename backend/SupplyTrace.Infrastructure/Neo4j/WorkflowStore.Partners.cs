@@ -50,7 +50,8 @@ public sealed partial class WorkflowStore
             }
             else if(state is not ("Approved" or "Revoked")) throw new InventoryException(409,"Partnership is not approved.");
             await(await tx.RunAsync("MATCH (p:Partnership {id:$id}) SET p.status=$next,p.updatedAt=datetime()",new {id=id.ToString(),next})).ConsumeAsync();
-            await OperationsDb.EventAsync(tx,c,uid,id.ToString(),"partnership_"+action,new {id});
+            if (state != next)
+                await OperationsDb.EventAsync(tx,c,uid,id.ToString(),action == "approve" ? "partner_request_approved" : "partnership_"+action,new {id});
             return new(){{"id",id.ToString()},{"status",next}};
         });
 

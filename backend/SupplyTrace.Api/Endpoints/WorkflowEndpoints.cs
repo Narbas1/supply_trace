@@ -99,6 +99,7 @@ public static class WorkflowEndpoints
         if (depth is < 1 or > 10 || nodes is < 1 or > 1000) return BadFilters();
         var version=await store.TraceVersionAsync(Uid(user),cid,bid);
         var cached=await cache.ReadAsync($"st:v1:{cid}:trace:{bid}:{upstream}:{depth}:{nodes}:{version}",()=>store.TraceAsync(Uid(user),cid,bid,upstream,depth,nodes));
+        if (!upstream) await store.RecordImpactAsync(Uid(user),cid,bid,depth,nodes,cached.Status);
         http.Response.Headers["X-Cache"]=cached.Status;
         return Results.Json(cached.Data);
     }

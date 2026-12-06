@@ -40,7 +40,7 @@ Operacinis įvykis įrašomas Neo4j transakcijoje. Hosted worker paima iki 100 �
 
 Tai **at-least-once**, ne paskirstyta exactly-once transakcija. Stabilus event ID ir ClickHouse ReplacingMergeTree su `FINAL` raportuose skirti dubliavimui suvaldyti. Gedimo po INSERT prieš Delivered scenarijus dar nepatvirtintas. Netinkama vieno įvykio metadata gali užlaikyti paketą; dead-letter nėra.
 
-Analitika gali vėluoti, o ClickHouse gedimas neturi atšaukti priėmimo ar gamybos. `/health/ready` reikalauja ClickHouse ir gali inicijuoti jo schemą. Katalogų ir impact analizės įvykių dalies dar nėra; todėl vien veikiančio worker nepakanka pilniems raportams.
+Analitika gali vėluoti, o ClickHouse gedimas neturi atšaukti priėmimo ar gamybos. `/health/ready` reikalauja ClickHouse ir gali inicijuoti jo schemą. Katalogų ir impact analizės įvykiai papildyti; metadata turi `schemaVersion:1`. Priėmimai naudoja objektą su `lines`, raportai skaito ir senus masyvus. Atskirame `/analytics/dashboard` ClickHouse skaičiuoja laikotarpio įvykių rodiklius; `/dashboard` lieka Neo4j operacinė suvestinė. Tikslių skaičių ir legacy duomenų scenarijai patikrinti, gedimų / dubliavimo atsparumo darbai lieka backlog.
 
 ## Partnerių perspėjimai
 

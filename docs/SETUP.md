@@ -69,7 +69,7 @@ Aplinkoje `:` pakeičiamas `__`, pvz. `Neo4j__Database`, `ClickHouse__Username`.
 
 ## Migracijos ir diagnostika
 
-Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir vykdomi failų vardų tvarka API starto metu. Šiuo metu 001–006; nėra pritaikytų versijų žurnalo, todėl saugumas remiasi `IF NOT EXISTS`. Klaida startup metu gali neleisti API startuoti. Per Neo4j Query:
+Visi `database/neo4j/migrations/*.cypher` nukopijuojami į build rezultatą ir vykdomi failų vardų tvarka API starto metu. Šiuo metu 001–007; nėra pritaikytų versijų žurnalo, todėl schema remiasi `IF NOT EXISTS`, o 007 duomenų papildymas – istorijos nebuvimo patikra. Klaida startup metu gali neleisti API startuoti. Per Neo4j Query:
 
 ```cypher
 SHOW CONSTRAINTS;
@@ -83,7 +83,7 @@ ClickHouse schema ruošiama per AnalyticsClient; worker ir readiness gali inicij
 | API neprasideda | Neo4j pasiekiamumą, DB vardą, slaptažodį, migracijų klaidas, JWT rakto ilgį |
 | `/health` 200, `/health/ready` 503 | `/health` tik procesas; readiness reikalauja Neo4j ir ClickHouse |
 | Redis BYPASS | Redis Enabled, jungtį, paslaugos būklę; API gali veikti be cache |
-| Raportai tušti | Laikotarpį, įmonę, įvykių buvimą, worker, `/analytics/outbox`; ne visi planuoti įvykiai gaminami |
+| Raportai tušti | Laikotarpį, įmonę, filtrus, įvykių buvimą, worker ir `/analytics/outbox`; senų įvykių trūkstama metadata automatiškai neatkuriama |
 | Swagger 404 | ASPNETCORE_ENVIRONMENT turi būti Development |
 | Po pakeitimo Query įrankyje cache senas | Tiesioginis DB rašymas nekeičia graphVersion; palaukti TTL arba naudoti API |
 | 401 | Bearer token galiojimą ir sesiją; po logout senas token atšauktas |
