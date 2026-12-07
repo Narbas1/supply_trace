@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    Client[Swagger / būsimas frontend] --> API[SupplyTrace.Api]
+    Client[Swagger / React frontend] --> API[SupplyTrace.Api]
     API --> Stores[Infrastructure saugyklos]
     Stores --> Neo[(Neo4j)]
     API --> Cache[QueryCache]
@@ -59,3 +59,9 @@ Kiekvienas naujas partnership prašymas padidina `generation`. Link saugo `partn
 ## Eksploatavimo ribos
 
 Auth rate limit yra proceso atmintyje (20/min/IP), ne paskirstytas. CI workflow vykdo pilną patikrą ir išsaugo atrinktus logus push / PR metu; šiame darbe patvirtintas vietinis lygiavertis paleidimas, ne GitHub-hosted run. Viešas deployment, reverse proxy, HA, backup/restore automatizacija ir stebėsenos sistema yra už sutartos universiteto backend apimties. Compose Development skirtas vietinei demonstracijai.
+
+## Frontend
+
+`frontend/` turi Vite + React + TypeScript aplikaciją. SessionProvider tvarko tab sesiją, Bearer užklausas ir 401; API client išskleidžia ProblemDetails. App parenka aktyvią įmonę ir hash navigaciją, DashboardPage skaito operacinį dashboard, CatalogPage tvarko produktus / sandėlius. Vite development proxy persiunčia API į pasirinktą backend. Klientinis rolių rodymas nekeičia serverio autorizacijos. Detalės – [frontend README](../frontend/README.md).
+
+Pilna operacinė dalis naudoja `OperationsPage` ir deklaratyvų `features/operations.ts` veiksmų / formų aprašą. `Workspace` turi puslapiuojamus pasirinkimus, eilutes ir dokumentų peržiūras. `References` įmonės kontekste išsprendžia privačių nuorodų pavadinimus ir vienodų užklausų Promise cache; jis neišlieka tarp įmonės ekranų ar sesijų. `TracePage` braižo tikrą SVG grafą, `AnalyticsPage` skaito ClickHouse ir atsisiunčia CSV blob, `SharingPage` valdo sutikimą bei kvietimo priėmimą. Statuso perėjimus ir atsargų teisingumą visais atvejais patikrina backend.

@@ -6,3 +6,7 @@ node_modules/
 **/__pycache__/
 frontend/dist/
 .local/
+
+frontend/test-results/
+frontend/playwright-report/
+frontend/*.tsbuildinfo

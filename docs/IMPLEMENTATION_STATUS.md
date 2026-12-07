@@ -25,9 +25,9 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | Atsekamumas | Upstream/downstream, poveikis, blokavimas, Redis; 252 mazgų grafas, ribos ir nukirpimas patikrinti | Platesnė apkrova už patikrintos imties ribų |
 | Kokybė ir recalls | Incidentų dedup, snapshot, istorija, tikslūs perėjimų įvykiai, saugus release ir partnerių grandinė; suite PASS | Didesni rizikos grafai |
 | Partnerystės | Sutikimo generation, nuolatinis revoke, švieži link, A → B → C vėlyvi perspėjimai, ciklai / dedup ir privatumas; suite PASS | Didesnė apkrova |
-| Analitika | Outbox, payload v1, 7 raportai / dashboard / CSV; lease recovery, retry, konkurencija, FINAL dedup ir DeadLetter / replay patikrinti; sintetinė istorija pagal nutylėjimą neįtraukiama | Frontend dar nėra |
+| Analitika | Outbox, payload v1, 7 raportai / dashboard / CSV; lease recovery, retry, konkurencija, FINAL dedup ir DeadLetter / replay patikrinti; sintetinė istorija pagal nutylėjimą neįtraukiama | Production masto apkrova |
 | Eksploatavimas | Compose / Dockerfile, pilna host ir konteinerio suite, pakartojamas demo seed, NuGet locks, migracijų checksum žurnalas, CI workflow ir logai | Viešas deployment, HA ir praktiškai patikrintas backup / restore – atskira produkcinė apimtis |
-| Frontend | Direktorijų vieta | Veikianti klientinė dalis neįgyvendinta |
+| Frontend | React/TypeScript: paskyra, katalogai, operacijos, grafas, kokybė / recall, partneriai, nariai, pranešimai, auditas, analitika ir CSV; [instrukcija](../frontend/README.md) | Viešas hosting ir pasirinktinių backend plėtrų ekranai |
 
 ## FR atitiktis
 
@@ -80,7 +80,7 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 | FR-43 | TTL / hit / miss / invalidacija | K | graphVersion, tikras TTL, operacijų invalidacija, no-op stabilumas ir Redis outage / fresh recovery patikrinti |
 | FR-44 | Outbox į ClickHouse | K | Delivery / legacy, ClickHouse gedimas, crash po INSERT, lease expiry, 2 worker, FINAL, DeadLetter izoliavimas ir autorizuotas replay patikrinti |
 | FR-45 | Analitiniai raportai | K | 7 tipai, product/supplier/eventType ir day/week/month; tikslūs skaičiai bei legacy payload patikrinti |
-| FR-46 | Analitinis dashboard | D | ClickHouse `/analytics/dashboard` API ir tikslūs skaičiai yra; frontend dar neįgyvendintas |
+| FR-46 | Analitinis dashboard | K | ClickHouse dashboard, raportų filtrai, diagramos, lentelės ir CSV frontend |
 | FR-47 | Filtrai ir puslapiavimas | K | Produktai, sandėliai, partijos, siuntos; papildyti warehouse / quality / product / recipient / search filtrai ir regresija |
 | FR-48 | API dokumentacija | K | Swagger response modeliai, puslapiai, analytics oneOf, CSV headers ir ProblemDetails; visų API operacijų schemos tikrinamos |
 | FR-49 | Validacija ir klaidos | K | 400 malformed / shape, 401/403/404, 409 būsenos, 415 media ir 422 verslo taisyklės; struktūrizuotų atsakymų regresija |
@@ -91,6 +91,10 @@ Audito data: **2026-12-06**. Ši ataskaita aprašo repozitorijoje esantį kodą,
 
 ## Kurso bendrieji reikalavimai
 
-Backend ir API yra, frontend dar reikia. Neo4j atitinka operacinės nereliacinės DB reikalavimą; duomenų modelis apima daug esybių ir ryšių. Redis realiai naudojamas brangioms užklausoms. Git repozitorija yra. ClickHouse įvykių perdavimas ir raportų scenarijus patikrinti su tikromis DB; frontend demonstracijai dar reikia. Elasticsearch/OpenSearch/Solr nėra; abu alternatyvius reikalavimus įgyvendinti neprivaloma.
+Backend, API ir pagrindinė jų funkcionalumą dengianti frontend dalis yra. Neo4j atitinka operacinės nereliacinės DB reikalavimą; duomenų modelis apima daug esybių ir ryšių. Redis realiai naudojamas brangioms užklausoms. Git repozitorija yra. ClickHouse įvykių perdavimas ir raportų scenarijus patikrinti su tikromis DB; frontend turi atitinkamus ekranus ir demonstracijos scenarijus. Elasticsearch/OpenSearch/Solr nėra; abu alternatyvius reikalavimus įgyvendinti neprivaloma.
 
-Sutarta universiteto backend apimtis užbaigta; [priėmimo ribos](BACKEND_ACCEPTANCE.md). Toliau – frontend ir pristatymas; pasirinktiniai darbai [backlog](BACKLOG.md). Testų failų buvimas nėra jų sėkmingo vykdymo įrodymas.
+Sutarta universiteto backend apimtis užbaigta; [priėmimo ribos](BACKEND_ACCEPTANCE.md). Toliau – pristatymas; pasirinktiniai darbai [backlog](BACKLOG.md). Testų failų buvimas nėra jų sėkmingo vykdymo įrodymas.
+
+2026-12-07 frontend papildymas: paskyra, įmonės ir pirmieji katalogų ekranai. Backend priėmimo įrodymai aukščiau nesikeičia; frontend aprėptis ir paleidimas – [frontend README](../frontend/README.md).
+
+2026-12-07 frontend užbaigimas: papildyti visi bazinės backend apimties operaciniai ir administraciniai ekranai, SVG kilmės grafas, ClickHouse raportai / diagramos ir CSV. Realaus backend scenarijai aprašyti [frontend README](../frontend/README.md); patikrinimo rezultatai – TEST_PLAN. Pasirinktinės backend neturinčios funkcijos ir viešas deployment nėra šio užbaigimo dalis.

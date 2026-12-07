@@ -74,10 +74,44 @@ Jie naudoja standartinę Python biblioteką, dauguma tik skaito esamą API. `SUP
 - Pilna HTTP suite, seed, cache / outbox gedimai ir migracijų journal patikrinti vietoje. GitHub-hosted workflow rezultatas atsiras po push / PR.
 - 252 mazgų grafo ir lygiagrečių operacijų scenarijai nepakeičia ilgalaikio didelio apkrovimo testo.
 - Produkcinis backup / restore, HA ir viešas deployment šioje universiteto backend apimtyje neįgyvendinti.
-- Frontend dar neįgyvendintas. Pasirinktiniai FR18–19 nėra priėmimo sąlyga.
+- Frontend bazinė backend apimtis įgyvendinta; jos atskiras patikrinimas aprašytas žemiau. Pasirinktiniai FR18–19 nėra priėmimo sąlyga.
 
 ## Rezultato registravimas
 
 Kiekvienam rimtam paleidimui užrašyti commit, datą, runtime / DB versijas, komandą, DB izoliavimo būdą, PASS/FAIL/SKIP ir logą be paslapčių. Nesėkmingą assertion atskirti nuo nepasiekiamos DB ir nutraukto paleidimo. Backend užbaigimo kriterijai – [BACKLOG](BACKLOG.md).
 
 Dokumentavimo patikros: visos 53 FR eilutės išlaikytos, testų sintaksė ir `git diff --check` tikrinami kartu su realia integracija. README / BACKLOG aprašo atliktus 1–9 žingsnius; [BACKEND_ACCEPTANCE](BACKEND_ACCEPTANCE.md) nustato apimtį.
+
+## Frontend testavimas: pirmo etapo istorija
+
+Pirmo frontend etapo komandos: `npm run build --prefix frontend`, `npm test --prefix frontend`, `npm run format:check --prefix frontend`. Unit / component suite turi 8 testus; papildomas Playwright scenarijus dirba su realiu backend ir palieka atskirus testinius įrašus. Tikslus paleidimas ir aprėptis – [frontend README](../frontend/README.md). GitHub frontend workflow pridėtas; remote rezultatas dar nepatvirtintas.
+
+2026-12-07 pirmo etapo rezultatas: `npm run build --prefix frontend` **PASS**, `npm test --prefix frontend` **8/8 PASS**, format check **PASS**, `API_PROXY_TARGET=http://127.0.0.1:8500 npm run test:e2e --prefix frontend` **1/1 PASS** prieš atskirą demo backend. Chromium scenarijus tikrino registraciją / automatinį login, įmonę, produkto create/update/archive, archyvo filtrą, sandėlį, sessionStorage sesijos atkūrimą, 390 px vaizdą be horizontalaus puslapio slinkimo ir logout; JavaScript pageerror neaptikta. Desktop ir mobile ekrano vaizdai peržiūrėti lokaliai. Pirmas naršyklės bandymas sustojo dėl netikslaus testo selektoriaus, jį patikslinus scenarijus praėjo. Šios frontend patikros backend kodo nekeitė ir visos ankstesnės backend suite nekartojo.
+
+## Galutinis frontend patikrinimas, 2026-12-07
+
+Tikrinant dabartinį darbo medį:
+
+| Komanda | Rezultatas |
+| --- | --- |
+| `npm run build --prefix frontend` | PASS, TypeScript + Vite production build |
+| `npm test --prefix frontend -- --reporter=dot` | PASS, **12/12**, 3 testų failai |
+| `npm run format:check --prefix frontend` | PASS |
+| `API_PROXY_TARGET=http://127.0.0.1:8500 npm run test:e2e --prefix frontend` | PASS, **3/3 Chromium scenarijai kartu**, 19,4 s, be SKIP |
+| `git diff --check` | PASS |
+
+Naršyklė dirbo su realiu atskiru demo API ir Neo4j / Redis / ClickHouse; testai naudojo naujas savo paskyras ir įmones. Patikrinta:
+
+- Registracija / login / logout, įmonės sukūrimas, produktų kūrimas / keitimas / archyvas, sandėlis ir sesijos atkūrimas po reload.
+- Priėmimas ir confirm, BOM sukūrimas, gamybos užsakymas ir complete su tikromis partijomis, pervežimas, siuntos dispatch / deliver.
+- Incidentas, tikras SVG poveikio grafas / likučiai / gavėjai, blokavimas, recall užduotis / istorija / Completed / resolve, incidento close ir partijos release.
+- ClickHouse skydelis, realaus CSV atsisiuntimas, outbox būsenų bei DeadLetter ekranų pasiekiamumas; visi pagrindiniai įmonės ekranai.
+- Kito vartotojo kvietimas ir priėmimas, Viewer be kūrimo mygtukų, kelių rolių pakeitimas, nario pašalinimas ir narystės nebuvimas po reload.
+- Dviejų įmonių partnerystė, savo siuntos eilutės pasirinkimas ir partnerio receiptLine susiejimas, gavėjo approve, kokybės perspėjimas / perskaitymas, partnerystės revoke ir atsisakymas skaityti seną link.
+- 390 px vaizdas be horizontalaus viso puslapio slinkimo; desktop atsekamumo ir mobile analitikos vaizdai peržiūrėti.
+
+Tarpiniai browser bandymai aptiko per plačius testo selektorius ir per anksti atliktą fixture GET; selektoriai susiaurinti, sukūrimo pabaigos laukiama. Kode taip pat sutvarkyta narių peržiūra be neegzistuojančio detail endpointo ir nebeaktualios būsenos uždarymas po veiksmų sąrašo įrašui.
+
+Naršyklės įrodymai: Git ignoruojamas `frontend/test-results/` (`.last-run.json`, desktop / mobile PNG; failure traces tik nesėkmės atveju). Testai palieka atskirus įrašus tik demo DB. Šio frontend užbaigimo metu backend verslo kodas nekeistas; ankstesnė pilna backend gedimų suite nebuvo kartojama. Frontend GitHub workflow dabar apima ir browser darbą su atskira demo aplinka, bet GitHub-hosted run dar nepaleistas.
+
+Šie scenarijai nėra visų galimų duomenų / rolių kombinacijų ar didelės apkrovos garantija. Pilna UI aprėptis ir sąmoningos ribos: [frontend README](../frontend/README.md).

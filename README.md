@@ -2,7 +2,7 @@
 
 Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, partijų likučiai, gamyba, siuntos, kokybės incidentai ir partnerių informavimas.
 
-**Būsenos atnaujinimas: 2026-12-06.** Sutarta universiteto backend apimtis (1–9 žingsniai) įgyvendinta. Pilna konteinerio ir host API suite, cache / outbox gedimų patikros ir demo seed pakartojimas praėjo su tikromis Neo4j, Redis ir ClickHouse DB. Build – 0 klaidų, 0 įspėjimų. [Backend priėmimas](docs/BACKEND_ACCEPTANCE.md) aprašo įrodymus ir ribas. Frontend dar reikia sukurti; production grūdinimas atskirtas [BACKLOG](docs/BACKLOG.md).
+**Būsenos atnaujinimas: 2026-12-07.** Sutarta universiteto backend apimtis (1–9 žingsniai) įgyvendinta. Pilna konteinerio ir host API suite, cache / outbox gedimų patikros ir demo seed pakartojimas praėjo su tikromis Neo4j, Redis ir ClickHouse DB. Build – 0 klaidų, 0 įspėjimų. [Backend priėmimas](docs/BACKEND_ACCEPTANCE.md) aprašo įrodymus ir ribas. Frontend apima paskyrą, katalogus, visas pagrindines operacijas, atsekamumą, kokybę, komandos / partnerių valdymą ir analitiką; production grūdinimas atskirtas [BACKLOG](docs/BACKLOG.md).
 
 ## Dokumentacija
 
@@ -19,6 +19,16 @@ Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, par
 | [Demonstracija](docs/DEMO_SCRIPT.md) | Siūlomas pristatymo scenarijus ir laukiami rezultatai |
 | [Pradinė specifikacija](docs/PROJECT_SPEC.md) | Projektavimo reikalavimai; nėra atliktų darbų ataskaita |
 
+## Frontend paleidimas
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Atidaryti **http://localhost:5173**; backend turi veikti 5000 prievadu. Demo backend (8500) atveju: `API_PROXY_TARGET=http://127.0.0.1:8500 npm run dev`. Paskyra / JWT, katalogai, atsargos, BOM / gamyba, siuntos, atsekamumas, incidentai / atšaukimai, partnerystės, nariai, pranešimai, auditas ir analitika su CSV sujungti su tikru API. Detalės ir testai – [frontend instrukcijoje](frontend/README.md).
+
 ## Technologijos ir struktūra
 
 - ASP.NET Core / .NET 10, JWT ir Swagger/OpenAPI.
@@ -32,13 +42,13 @@ backend/
   SupplyTrace.Infrastructure/  Neo4j saugyklos, Redis, ClickHouse, outbox worker
   SupplyTrace.Application/    kol kas struktūros vieta
   SupplyTrace.Domain/         kol kas struktūros vieta
-frontend/                     klientinė dalis dar neįgyvendinta
+frontend/                     React + TypeScript + Vite, operaciniai ir analitiniai ekranai
 Tests/                        Python integraciniai testai ir .NET worker / migracijų harness
 database/                     Neo4j ir ClickHouse migracijos
 docs/                         projekto dokumentacija
 ```
 
-Verslo logika šiuo metu daugiausia yra Infrastructure saugyklose; suplanuotas Domain/Application sluoksnių atskyrimas dar neatliktas. Pilno teksto paieškos nėra. Kurso alternatyva pasirinkta analitika su ClickHouse; jos įvykių perdavimas ir raportai patikrinti integracinėje suite. Frontend grafikai dar neįgyvendinti.
+Verslo logika šiuo metu daugiausia yra Infrastructure saugyklose; suplanuotas Domain/Application sluoksnių atskyrimas dar neatliktas. Pilno teksto paieškos nėra. Kurso alternatyva pasirinkta analitika su ClickHouse; jos įvykių perdavimas ir raportai patikrinti integracinėje suite. Frontend turi analitinį skydelį, ataskaitų diagramas ir partijų kilmės grafą.
 
 ## Greitas paleidimas su Docker
 
@@ -60,4 +70,4 @@ Pilnas testų runner taip pat tikrina konteinerizuotą API, pakartotinį demo se
 
 Paruoštai demonstracijai: `python scripts/demo.py`. Atskirame demo Compose projekte sukuriami 3 tenant, 6 paskyros, 18 produktų, 22 partijos ir CPU-100 → PC-200 → ComputerPro scenarijus. Swagger: `http://127.0.0.1:8500/swagger`, vietinės paskyros `.local/demo/accounts.json`. `--stop` išsaugo duomenis; `--reset` sąmoningai ištrina tik demo. 3 000 istorinių įvykių rodomi tik su `includeSynthetic=true`, kad nesumaišytų realių operacijų raportų.
 
-Toliau – frontend ir galutinė demonstracija / pristatymas. Production plėtros atskirtos [BACKLOG](docs/BACKLOG.md).
+Toliau – galutinė demonstracija / pristatymas; pasirinktinės plėtros ir production darbai atskirti nuo bazinės sistemos. Production plėtros atskirtos [BACKLOG](docs/BACKLOG.md).

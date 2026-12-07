@@ -28,7 +28,9 @@ CI konfigūracija pridėta, jos lokali komanda praėjo. GitHub-hosted run dar ne
 
 ## Kiti sistemos komponentai ir apimties ribos
 
-Frontend dar reikia sukurti: paskyra / įmonės pasirinkimas, katalogai, priėmimas, gamyba, siuntos, impact grafas, kokybė, partnerystės ir raportai. Verslo taisyklės lieka backend.
+Frontend pagrindinė backend apimtis įgyvendinta: paskyra, įmonės, visi katalogai, priėmimas / atsargos / pervežimai, BOM / gamyba, siuntos, atsekamumo grafas, kokybė / recall, partnerystės ir bendrinimas, kvietimai / nariai, pranešimai, auditas, ClickHouse raportai ir CSV. Įgyvendintas ir administracinis outbox / DeadLetter kelias. [Frontend instrukcija ir ribos](../frontend/README.md). Verslo taisyklės lieka backend.
+
+Likę produkto pristatymo darbai: pasirinkti galutinės demonstracijos duomenis, paruošti dviejų komandos narių pristatymą ir surinkti kurso vertinimui reikalingus artefaktus. Viešas hosting nėra atliktas.
 
 CSV yra sąmoningai ribotas eksportas: iki 10 000 duomenų eilučių, `X-Export-Truncated` aiškiai praneša apie likusius rezultatus. Didesniam rezultatui siaurinti filtrus / laikotarpį; pilnas neribotas streaming eksportas nepridėtas.
 

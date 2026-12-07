@@ -1,6 +1,6 @@
 # Backend priėmimas
 
-**2026-12-06: sutarta universiteto backend apimtis įgyvendinta (1–9 žingsniai).** Tai backend priėmimas, ne viso produkto užbaigimas: frontend ir galutinis pristatymas dar atskiri darbai. Pasirinktiniai FR18–19 nėra bazinės versijos sąlyga.
+**2026-12-06: sutarta universiteto backend apimtis įgyvendinta (1–9 žingsniai).** Tai 2026-12-06 backend priėmimas. 2026-12-07 pridėtas ir patikrintas pagrindinę backend apimtį dengiantis frontend; jo aprėptis ir ribos – [frontend README](../frontend/README.md). Galutinis pristatymas lieka atskiras darbas. Pasirinktiniai FR18–19 nėra bazinės versijos sąlyga.
 
 | Kriterijus | Patikrinimas |
 | --- | --- |
