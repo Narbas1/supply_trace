@@ -1,0 +1,10 @@
+flowchart LR
+    R["RAW-001<br/>Žaliava: incidentas"] -->|gamyba| C1["CMP-001<br/>Galimai paveikta"]
+    R -->|gamyba| C2["CMP-002<br/>Galimai paveikta"]
+    C1 -->|gamyba| F1["FIN-001<br/>Galimai paveikta"]
+    C2 -->|gamyba| F2["FIN-002<br/>Galimai paveikta"]
+    F1 -->|siunta| A["Siunta S-001<br/>Klientas A"]
+    F2 -->|siunta| B["Siunta S-002<br/>Klientas B"]
+    %% Iliustracija, ne realios DB duomenų eksportas.
+    %% Poveikio kryptis: įvestis -> gaminys.
+    %% Saugomas DERIVED_FROM ryšys nukreiptas gaminys -> įvestis.

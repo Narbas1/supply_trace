@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph Transaction["Viena Neo4j transakcija"]
+        Operation["Dokumento / likučių pakeitimas"]
+        Audit[AuditEntry]
+        Outbox["OutboxEvent: Pending"]
+    end
+    Outbox -->|"Claim + lease"| Worker[AnalyticsWorker]
+    Worker -->|INSERT| CH[(ClickHouse)]
+    CH --> Reports["Raportai ir CSV"]
+    Worker -->|"Po sėkmingo INSERT"| Ack["Neo4j: Delivered"]
+    Worker -->|"Laikina klaida"| Retry["Pending + nextAttemptAt"]
+    Retry --> Worker
+    Worker -->|"Netinkamas payload"| Dead[DeadLetter]
+    Dead -->|"Administratoriaus taisymas / replay"| Outbox
+    %% Perdavimas at-least-once. Stabilus event ID ir FINAL valdo dubliavimą.

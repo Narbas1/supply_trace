@@ -1,0 +1,14 @@
+flowchart LR
+    User -->|MEMBER_OF| Company
+    Company -->|HAS_WAREHOUSE| Warehouse
+    Warehouse -->|HAS_BALANCE| StockBalance
+    StockBalance -->|FOR_BATCH| Input["Batch: įvestis"]
+    Company -->|HAS_GOODS_RECEIPT| GoodsReceipt
+    GoodsReceipt -->|HAS_LINE| GoodsReceiptLine
+    GoodsReceiptLine -->|RECEIVED_BATCH| Input
+    Input -->|OF_PRODUCT| Product
+    ProductionOrder -->|CONSUMED| Input
+    ProductionOrder -->|PRODUCED| Output["Batch: išvestis"]
+    Output -->|DERIVED_FROM| Input
+    Shipment -->|HAS_LINE| ShipmentLine
+    ShipmentLine -->|FOR_BATCH| Output

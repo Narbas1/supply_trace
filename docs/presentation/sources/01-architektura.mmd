@@ -1,0 +1,11 @@
+flowchart LR
+    UI["React + TypeScript<br/>Naršyklė"] -->|"HTTP / JSON · Bearer JWT"| API
+    subgraph Backend["ASP.NET Core / .NET 10 – vienas backend komponentas"]
+        API["REST API<br/>Narystė, rolės ir verslo taisyklės"]
+        Worker["Hosted AnalyticsWorker"]
+    end
+    API -->|"Operacinės transakcijos / Cypher"| Neo[("Neo4j<br/>Operaciniai duomenys ir kilmės grafas")]
+    API <-->|"Cache-aside"| Redis[("Redis<br/>Brangių užklausų rezultatai")]
+    Neo -->|"Outbox įvykiai"| Worker
+    Worker -->|"Asinchroninis pristatymas"| CH[("ClickHouse<br/>Analitiniai įvykiai")]
+    API -->|"Raportų skaitymas"| CH

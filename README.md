@@ -17,6 +17,7 @@ Tiekimo grandinės atsekamumo sistema kelioms įmonėms: prekių priėmimas, par
 | [API](docs/API.md) | Esamų maršrutų katalogas, teisės ir užklausų pavyzdžiai |
 | [Testavimas](docs/TEST_PLAN.md) | Testų paleidimas, jų aprėptis ir trūkstami scenarijai |
 | [Demonstracija](docs/DEMO_SCRIPT.md) | Siūlomas pristatymo scenarijus ir laukiami rezultatai |
+| [Pristatymo diagramos](docs/presentation/README.md) | 7 diagramos: 4K PNG, SVG, bendras PDF ir redaguojami šaltiniai |
 | [Pradinė specifikacija](docs/PROJECT_SPEC.md) | Projektavimo reikalavimai; nėra atliktų darbų ataskaita |
 
 ## Frontend paleidimas

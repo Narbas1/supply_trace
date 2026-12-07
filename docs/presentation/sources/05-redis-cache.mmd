@@ -1,0 +1,11 @@
+flowchart LR
+    Request["Impact / upstream / operacinė suvestinė"] --> Auth["Narystės ir įmonės patikra"]
+    Auth --> Key["Cache raktas<br/>companyId + graphVersion + parametrai"]
+    Key --> Read{"Redis HIT?"}
+    Read -->|Taip| Cached["Grąžinti išsaugotą rezultatą"]
+    Read -->|"MISS / Redis neveikia"| Neo["Skaičiuoti iš Neo4j"]
+    Neo --> Available{"Redis pasiekiamas?"}
+    Available -->|Taip| Save["Išsaugoti su TTL<br/>Numatyta 60 s"]
+    Available -->|Ne| Response["Grąžinti rezultatą: BYPASS"]
+    Save --> Done["Grąžinti rezultatą: MISS"]
+    Mutation["Tikras operacinis pakeitimas"] -.-> Version["Naujas graphVersion<br/>Naudojamas naujas cache raktas"]

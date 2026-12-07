@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph A["Įmonė A – privati sritis"]
+        PrivateA["Katalogai, sandėliai ir partijos"]
+        Shipment[Siuntos eilutė]
+    end
+    Partnership["Partnership<br/>Patvirtinta sutikimo versija"] --> Link["TransferLink<br/>Ribotas laukų rinkinys"]
+    Shipment -->|"Siuntėjas pasiūlo"| Link
+    Link -->|"Gavėjas patvirtina"| Receipt
+    subgraph B["Įmonė B – privati sritis"]
+        Receipt[Gavimo eilutė]
+        PrivateB["Katalogai, sandėliai ir partijos"]
+    end
+    Revoke["Revoke"] -.-> Revoked["Ankstesni link tampa Revoked"]
+    %% Tai loginės dalijimosi ribos, ne visų fizinių Neo4j ryšių schema.
+    %% Perspėjimas nesuteikia svetimo privataus grafo ir automatiškai neblokuoja partnerio atsargų.

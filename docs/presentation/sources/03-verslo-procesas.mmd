@@ -1,0 +1,8 @@
+flowchart LR
+    A["1. Gavimas<br/>Patvirtinimas sukuria partijas ir atsargas"] --> B["2. Gamyba<br/>BOM ir konkrečių partijų sunaudojimas"]
+    B --> C["3. Siunta<br/>Išsiuntimas ir pristatymas"]
+    C --> D["4. Kokybės incidentas<br/>Brokuota partija ir priežastis"]
+    D --> E["5. Poveikio analizė<br/>Susijusios partijos, likučiai, siuntos, gavėjai"]
+    E --> F["6. Atšaukimo byla<br/>Snapshot, užduotys, istorija ir patikra"]
+    E -.-> G["Atskiras poveikio blokavimas"]
+    F -.-> H["Atskiras atsargų atlaisvinimas po patikros"]
